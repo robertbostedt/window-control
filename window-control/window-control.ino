@@ -13,8 +13,8 @@
  * https://github.com/adafruit/DHT-sensor-library
  * WiFiManager by tzapu
  * https://github.com/tzapu/WiFiManager
- * PubSubClient by Nick O'Leary
- * https://github.com/knolleary/pubsubclient
+ * MQTT by Joel Gaehwiler
+ * https://github.com/256dpi/arduino-mqtt
  */
 
 #include <Arduino.h>
@@ -24,9 +24,9 @@
 #include <Arduino_GFX_Library.h>
 #include <DHT.h>
 #include <FTDebouncer.h>
-#include <WiFiClientSecure.h>
+#include <WiFi.h>
 #include <WiFiManager.h>
-#include <PubSubClient.h>
+#include <MQTT.h>
 
 #include "fonts.h"
 
@@ -75,8 +75,8 @@ FTDebouncer pinDebouncer;
 
 // Network
 WiFiManager wm;
-WiFiClientSecure client;
-PubSubClient mqtt(client);
+WiFiClient net;
+MQTTClient mqtt(256);
 
 // Configuration
 Preferences preferences;
@@ -91,17 +91,19 @@ int openTimeLowerThreshold = 5;
 int openTime2Threshold = 10;
 int tempLowerThreshold = 16;
 
-#define MQTT_SERVER "io.adafruit.com"
-#define MQTT_PORT "8883"
+// MQTT broker on the Pi. An empty user means connecting without user name.
+#define MQTT_SERVER "10.0.0.75"
+#define MQTT_PORT "1883"
 #define MQTT_USER ""
 #define MQTT_PASSWORD ""
-#define MQTT_TOPIC ""
+#define MQTT_PREFIX "sobhanasensors/feeds"
+#define MQTT_CLIENT_ID "fonsterstyrning-dhammasal"
 
 String mqttServer = MQTT_SERVER;
 String mqttPort = MQTT_PORT;
 String mqttUser = MQTT_USER;
 String mqttPassword = MQTT_PASSWORD;
-String mqttTopic = MQTT_TOPIC;
+String mqttPrefix = MQTT_PREFIX;
 
 // Stats
 enum {
@@ -135,10 +137,19 @@ unsigned long mqttTime = -30000;
 #define WIFI_RECONNECT_INTERVAL 30000        // ms between reconnect attempts while WiFi is down
 #define MQTT_RESTART_TIMEOUT 600000          // ms without MQTT contact before restarting
 #define MQTT_RESTART_TIMEOUT_REPEAT 3600000  // the same, when the last start was such a restart
+#define MQTT_OUTAGE_REPORT 120000            // ms without MQTT before it is reported to status.exception
+#define WATCHDOG_RESTART_MAGIC 0x57444f47    // marks a restart by the watchdog
 bool wifiDown = false;
+unsigned long wifiDownTime = 0;
+unsigned long wifiDownTotal = 0;             // ms WiFi was down since MQTT was last connected
 unsigned long wifiReconnectTime = 0;
-unsigned long mqttOkTime = 0;
+unsigned long mqttOkTime = 0;                // last time MQTT was connected
+bool mqttEverConnected = false;
 unsigned long mqttRestartTimeout = MQTT_RESTART_TIMEOUT;
+// Kept through ESP.restart(), so the next start can tell why it happened
+RTC_NOINIT_ATTR uint32_t watchdogRestartMagic;
+RTC_NOINIT_ATTR uint32_t watchdogRestartMinutes;
+String startReason;
 
 // State
 unsigned int CO2;
@@ -149,6 +160,12 @@ unsigned int a5;
 unsigned int a15;
 float temperature;
 unsigned int humidity;
+
+// Valid readings since the last MQTT send, for one minute averages
+float temperatureSum = 0;
+float humiditySum = 0;
+int temperatureCount = 0;
+int humidityCount = 0;
 
 // For working out if both buttons were pressed at the same time to stop windows
 #define STOP_PRESS_RESET 5000
@@ -282,13 +299,16 @@ void setup()
   openTime2Threshold = preferences.getInt("open2", 10);
   tempLowerThreshold = preferences.getInt("tempMin", 16.0);
   preferences.end();
-  preferences.begin("mqtt", true);
+  // MQTT settings. The old "mqtt" namespace holds the Adafruit IO settings
+  // and is no longer read.
+  preferences.begin("broker", true);
   mqttServer = preferences.getString("server", mqttServer);
   mqttPort = preferences.getString("port", mqttPort);
   mqttUser = preferences.getString("user", mqttUser);
   mqttPassword = preferences.getString("password", mqttPassword);
-  mqttTopic = preferences.getString("topic", mqttTopic);
+  mqttPrefix = preferences.getString("prefix", mqttPrefix);
   preferences.end();
+  cleanMqttPrefix();
 
   // CO2 sensor
   setupMHZ19();
@@ -318,13 +338,19 @@ void setup()
   digitalWrite(CLOSE_OUT, LOW);
   digitalWrite(CLOSE_OUT_2, LOW);
 
-  // Setup WiFiManager
-  setupWiFi();
-  setupCustomParameters();
-
-  // Restart less often if the last start was a watchdog restart
-  if (esp_reset_reason() == ESP_RST_SW)
+  // Why the device started, for status.log. Restart less often if the last
+  // start was a watchdog restart.
+  if (esp_reset_reason() == ESP_RST_SW && watchdogRestartMagic == WATCHDOG_RESTART_MAGIC) {
+    startReason = "omstart av nätverksvakten efter " + String(watchdogRestartMinutes) + " min utan MQTT";
     mqttRestartTimeout = MQTT_RESTART_TIMEOUT_REPEAT;
+  } else {
+    startReason = resetReasonText();
+  }
+  watchdogRestartMagic = 0;
+
+  // Setup WiFiManager and MQTT
+  setupCustomParameters();
+  setupWiFi();
 
   // Read sensor data, log to serial and update display
   readAndRefresh();
@@ -366,13 +392,13 @@ void loop()
     statsTimer = millis();
   }
 
-  // Send to MQTT server
+  // Send one minute averages to MQTT
   if (millis() - mqttTime >= 60000) {
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED)
       mqttSend();
-      mqttSendDiagnostics();
-    }
-    
+
+    logDiagnostics();
+    resetMinuteAverages();
     mqttTime = millis();
   }
 

@@ -22,6 +22,7 @@ profiles:
       - DHT sensor library (1.4.7)
       - Adafruit Unified Sensor (1.1.15)
       - WiFiManager (2.0.17)
-      - PubSubClient (2.8.0)
+      # PubSubClient cannot publish with QoS 1
+      - MQTT (2.6.0)
 
 default_profile: esp32dev

@@ -42,6 +42,13 @@ unsigned int getAvg(unsigned int values[], int sizeOfArray) {
   return sum / iMax;
 }
 
+void resetMinuteAverages() {
+  temperatureSum = 0;
+  temperatureCount = 0;
+  humiditySum = 0;
+  humidityCount = 0;
+}
+
 void readSensors() {
   CO2 = myMHZ19.getCO2();
 
@@ -67,10 +74,14 @@ void readSensors() {
   
   if (!isnan(newT)) {
     temperature = (newT + temperatureOffset) / 100 * 100;
+    temperatureSum += temperature;
+    temperatureCount++;
   }
   
   if (!isnan(newH)) {
     humidity = newH + humidityOffset;
+    humiditySum += newH + humidityOffset;
+    humidityCount++;
   }
 
   counter++;

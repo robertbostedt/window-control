@@ -14,7 +14,19 @@ Preferences can be set from a menu. If device screen is off, press any keys to t
 
 WiFi and MQTT is configured using a computer or mobile device. If not connected before, an access point will be available. Connect to it and choose WiFi network the device should connect to.
 
-Set MQTT details to have events logged. Tested with Adafruit IO.
+Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS. An empty user connects without login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default:
+
+| Feed | Payload |
+|---|---|
+| `inomhusklimat-co2.dhammasal-co2` | CO2, 1 minute average (ppm) |
+| `inomhusklimat-temp.dhammasal-temp` | Temperature, 1 minute average (°C) |
+| `inomhusklimat-fukt.dhammasal-fukt` | Humidity, 1 minute average (%) |
+| `fonster.dhammasal-sal1`, `fonster.dhammasal-sal2` | Window button: 1 open, 0 closed, 0.5 stopped |
+| `fonster.dhammasal-sal1-autostangt`, `fonster.dhammasal-sal2-autostangt` | 1 when the device closes the window |
+| `status.log` | Startup text |
+| `status.exception` | Errors, such as a sensor not responding or a lost MQTT connection |
+
+Versions up to 2022 sent to Adafruit IO.
 
 ![Adafruit](resources/adafruit.jpeg)
 
@@ -86,6 +98,13 @@ https://github.com/adafruit/DHT-sensor-library
 
 https://github.com/tzapu/WiFiManager
 
-**PubSubClient** by Nick O'Leary
+**MQTT** by Joel Gaehwiler
 
-https://github.com/knolleary/pubsubclient
+https://github.com/256dpi/arduino-mqtt
+
+The exact versions are pinned in `window-control/sketch.yaml`, which arduino-cli uses:
+
+```
+arduino-cli compile --profile esp32dev window-control
+arduino-cli upload --profile esp32dev -p <port> window-control
+```
