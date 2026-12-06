@@ -131,6 +131,15 @@ unsigned long lastActionTime = millis();
 unsigned long toastStartTime = 0;
 unsigned long mqttTime = -30000;
 
+// Network watchdog
+#define WIFI_RECONNECT_INTERVAL 30000        // ms between reconnect attempts while WiFi is down
+#define MQTT_RESTART_TIMEOUT 600000          // ms without MQTT contact before restarting
+#define MQTT_RESTART_TIMEOUT_REPEAT 3600000  // the same, when the last start was such a restart
+bool wifiDown = false;
+unsigned long wifiReconnectTime = 0;
+unsigned long mqttOkTime = 0;
+unsigned long mqttRestartTimeout = MQTT_RESTART_TIMEOUT;
+
 // State
 unsigned int CO2;
 bool windowOpen = false;
@@ -313,6 +322,10 @@ void setup()
   setupWiFi();
   setupCustomParameters();
 
+  // Restart less often if the last start was a watchdog restart
+  if (esp_reset_reason() == ESP_RST_SW)
+    mqttRestartTimeout = MQTT_RESTART_TIMEOUT_REPEAT;
+
   // Read sensor data, log to serial and update display
   readAndRefresh();
 }
@@ -323,6 +336,7 @@ void loop()
   pinDebouncer.update();
   wm.process();
   mqtt.loop();
+  networkWatchdog();
 
   // Screen timout / Blank screen
   if (tftBrightness > 0 && (millis() - lastActionTime >= screenTimeout)) {

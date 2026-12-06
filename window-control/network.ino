@@ -32,6 +32,8 @@ void setupWiFi() {
   //wm.resetSettings();
   wm.setConfigPortalBlocking(false);
   wm.setConfigPortalTimeout(60);
+  // Buttons are not read during setup, so don't wait long for WiFi there
+  wm.setConnectTimeout(20);
   wm.setParamsPage(true);
 
   // invert theme, dark
@@ -73,6 +75,35 @@ void setupCustomParameters() {
   wm.setPreSaveConfigCallback(saveConfigCallback);
 }
 
+// Reconnect WiFi while it stays down: Arduino-ESP32 2.0.5 and older do not
+// reconnect by themselves after several common disconnect reasons.
+// As a last resort restart when MQTT has been silent too long, but only while
+// both windows count as closed. A restart forgets that a window is open, so
+// it would never be closed automatically.
+void networkWatchdog() {
+  // Leave WiFi alone while the configuration portal runs
+  if (wm.getConfigPortalActive())
+    return;
+
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiDown = false;
+  } else if (!wifiDown) {
+    wifiDown = true;
+    wifiReconnectTime = millis();
+    Serial.println("WiFi lost");
+  } else if (millis() - wifiReconnectTime >= WIFI_RECONNECT_INTERVAL) {
+    Serial.println("WiFi still down, reconnecting");
+    WiFi.reconnect();
+    wifiReconnectTime = millis();
+  }
+
+  if (mqttTopic.length() > 0 && !windowOpen && !windowOpen2 && millis() - mqttOkTime >= mqttRestartTimeout) {
+    Serial.println("No MQTT contact, restarting");
+    delay(100);
+    ESP.restart();
+  }
+}
+
 bool mqttConnect() {
   client.setInsecure();
 
@@ -99,6 +130,7 @@ void mqttSend() {
 
   if (mqttConnect()) {
     if (mqtt.publish(mqttTopic.c_str(), message)) {
+      mqttOkTime = millis();
       Serial.println("MQTT send OK!");
     } else {
       Serial.println("MQTT send Failed"); 
@@ -138,6 +170,7 @@ void mqttSendEvent(Event event) {
   
   if (mqttConnect()) {
     if (mqtt.publish(mqttTopic.c_str(), message)) {
+      mqttOkTime = millis();
       Serial.print("MQTT send event OK! ");
       Serial.print(message);      
     } else {
