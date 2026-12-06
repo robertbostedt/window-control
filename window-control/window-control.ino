@@ -87,7 +87,8 @@ MQTTClient mqtt(512);  // buffer for topic and payload, status texts are the lon
 // Configuration
 Preferences preferences;
 
-int screenTimeout = 60000; // Milliseconds
+int screenTimeout = 60;                 // seconds without a button press before the screen goes dark
+int screenBrightness = TFT_BRIGHTNESS;  // backlight, 1-255
 int mode = 0;
 int ledWarning = 1;
 int co2UpperThreshold = 2000;
@@ -104,6 +105,18 @@ String mqttPort = MQTT_PORT;
 String mqttUser = "";
 String mqttPassword = "";
 String mqttPrefix = MQTT_PREFIX;
+String mqttClientId = MQTT_CLIENT_ID;
+
+// Feed names in use, defaults from mqtt_config.h. "-" means not sent.
+String feedCo2 = FEED_CO2;
+String feedTemperature = FEED_TEMPERATURE;
+String feedHumidity = FEED_HUMIDITY;
+String feedHall1 = FEED_HALL_1;
+String feedHall2 = FEED_HALL_2;
+String feedHall1Autoclose = FEED_HALL_1_AUTOCLOSE;
+String feedHall2Autoclose = FEED_HALL_2_AUTOCLOSE;
+String feedStatusLog = FEED_STATUS_LOG;
+String feedStatusException = FEED_STATUS_EXCEPTION;
 
 // Stats
 enum {
@@ -223,13 +236,12 @@ bool co2Known() {
   return a1 > 0 && co2Failures < CO2_FAILURES;
 }
 
+// Lit while CO2 is at the warning level, unless the LED is turned off
 void refreshLED() {
-  if (ledWarning) {
-    if (co2Known() && a1 >= co2UpperThreshold) {
-      digitalWrite(LED, HIGH);
-    } else {
-      digitalWrite(LED, LOW);
-    }
+  if (ledWarning && co2Known() && a1 >= co2UpperThreshold) {
+    digitalWrite(LED, HIGH);
+  } else {
+    digitalWrite(LED, LOW);
   }
 }
 
@@ -323,18 +335,13 @@ void setup()
   openTimeLowerThreshold = preferences.getInt("openMin", 5);
   openTime2Threshold = preferences.getInt("open2", 10);
   tempLowerThreshold = preferences.getInt("tempMin", 16.0);
+  screenTimeout = preferences.getInt("screenOff", screenTimeout);
+  screenBrightness = preferences.getInt("brightness", screenBrightness);
+  ledWarning = preferences.getInt("led", ledWarning);
   preferences.end();
-  // MQTT settings. The old "mqtt" namespace holds the Adafruit IO settings
-  // and is no longer read.
+  // MQTT settings and feed names
   applyDefaultMqttLogin();
-  preferences.begin("broker", true);
-  mqttServer = preferences.getString("server", mqttServer);
-  mqttPort = preferences.getString("port", mqttPort);
-  mqttUser = preferences.getString("user", mqttUser);
-  mqttPassword = preferences.getString("password", mqttPassword);
-  mqttPrefix = preferences.getString("prefix", mqttPrefix);
-  preferences.end();
-  cleanMqttPrefix();
+  loadTextSettings();
 
   // CO2 sensor
   setupMHZ19();
@@ -351,7 +358,8 @@ void setup()
 
   // Set display brightness
   setupBacklight();
-  setBacklight(TFT_BRIGHTNESS);
+  tftBrightness = screenBrightness;
+  setBacklight(tftBrightness);
 
   displayStartupScreen();
 
@@ -391,7 +399,7 @@ void loop()
   networkWatchdog();
 
   // Screen timout / Blank screen
-  if (tftBrightness > 0 && (millis() - lastActionTime >= screenTimeout)) {
+  if (tftBrightness > 0 && (millis() - lastActionTime >= (unsigned long) screenTimeout * 1000)) {
     tftBrightness = 0;
     setBacklight(tftBrightness);
   }

@@ -43,7 +43,7 @@ void onPinActivated(int pinNumber) {
     case BTN_UP:
       // If screen is off, turn on and do nothing
       if (tftBrightness == 0) {
-        tftBrightness = TFT_BRIGHTNESS;
+        tftBrightness = screenBrightness;
         setBacklight(tftBrightness);
         break;
       }

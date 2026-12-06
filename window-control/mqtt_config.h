@@ -1,11 +1,12 @@
 // MQTT settings that are not secret: where the device connects and which
-// topics it publishes to. A login, for when the broker requires one, goes in
-// secrets.h (see secrets.example.h) or in the configuration portal.
+// topics it publishes to. These are the defaults. Each of them can be changed
+// on the Setup page of the portal, and a value changed there is used instead.
+// A login, for when the broker requires one, goes in secrets.h (see
+// secrets.example.h) or in the portal.
 #ifndef MQTT_CONFIG_H
 #define MQTT_CONFIG_H
 
-// Mosquitto broker on the Pi, without TLS. Server, port and prefix are the
-// values used until others are saved in the configuration portal.
+// Mosquitto broker on the Pi, without TLS
 #define MQTT_SERVER "10.0.0.75"
 #define MQTT_PORT "1883"
 #define MQTT_PREFIX "sobhanasensors/feeds"

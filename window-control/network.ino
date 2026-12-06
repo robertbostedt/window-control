@@ -1,12 +1,105 @@
-// Broker address and topic names are in mqtt_config.h
+// Broker address and default topic names are in mqtt_config.h
 
-WiFiManagerParameter paramMqttServer("mqttserver", "MQTT server", MQTT_SERVER, 40);
-WiFiManagerParameter paramMqttPort("mqttport", "MQTT port", MQTT_PORT, 6);
-WiFiManagerParameter paramMqttUser("mqttuser", "MQTT user (empty: no login)", "", 40);
+// ---------------------------------------------------------------------------
+// Settings page of the portal
+//
+// Everything that can be changed in the menu on the device can be changed
+// here too, together with settings that have no place in the menu.
+// ---------------------------------------------------------------------------
+
+enum {
+  SECTION_WINDOWS,
+  SECTION_DEVICE,
+  SECTION_BROKER,
+  SECTION_FEEDS,
+  SECTION_COUNT
+};
+
+const char *sectionHtml[SECTION_COUNT] = {
+  "<h3>Window control</h3>",
+  "<h3>Device</h3>",
+  "<h3>MQTT broker</h3>",
+  "<h3>MQTT feeds</h3><p>Topic after the prefix. Empty: the default name. A single -: not sent.</p>"
+};
+
+// An on/off setting, shown as a list with OFF and ON. Stored with the menu
+// settings by preferencesSave().
+struct ChoiceSetting {
+  int section;
+  const char *id;  // portal field id, letters and digits only
+  const char *label;
+  int *value;
+  char html[256];
+};
+
+ChoiceSetting choiceSettings[] = {
+  {SECTION_WINDOWS, "mode", "Mode", &mode, ""},
+  {SECTION_DEVICE, "led", "CO2 warning LED", &ledWarning, ""}
+};
+
+// A number. Stored with the menu settings by preferencesSave().
+struct NumberSetting {
+  int section;
+  const char *id;
+  const char *label;
+  int *value;
+  int min;
+  int max;
+  WiFiManagerParameter *param;
+};
+
+#define NUMBER_FIELD_LENGTH 6
+
+NumberSetting numberSettings[] = {
+  // The same settings, with the same names, as in the menu
+  {SECTION_WINDOWS, "co2max", "CO2 Warning (ppm)", &co2UpperThreshold, 0, 10000, NULL},
+  {SECTION_WINDOWS, "co2min", "CO2 Target (ppm)", &co2LowerThreshold, 0, 10000, NULL},
+  {SECTION_WINDOWS, "tempmin", "Minimum Temperature (C)", &tempLowerThreshold, 0, 50, NULL},
+  {SECTION_WINDOWS, "openmax", "Max Open Time (min)", &openTimeUpperThreshold, 0, 1440, NULL},
+  {SECTION_WINDOWS, "openmin", "Min Open Time (min)", &openTimeLowerThreshold, 0, 1440, NULL},
+  {SECTION_WINDOWS, "open2", "Hall 2 Open Time (min)", &openTime2Threshold, 0, 1440, NULL},
+  // Not in the menu
+  {SECTION_DEVICE, "screenoff", "Screen off after (s)", &screenTimeout, 5, 3600, NULL},
+  {SECTION_DEVICE, "brightness", "Screen brightness (1-255)", &screenBrightness, 1, 255, NULL}
+};
+
+// A text. It is saved only when it differs from the firmware default, so a new
+// default in a later firmware takes effect unless the text was changed here.
+struct TextSetting {
+  int section;
+  const char *id;
+  const char *space;     // NVS namespace
+  const char *key;       // NVS key
+  const char *label;
+  const char *fallback;  // firmware default
+  bool allowEmpty;       // an empty field is a value, not a request for the default
+  String *value;
+  int length;
+  WiFiManagerParameter *param;
+};
+
+TextSetting textSettings[] = {
+  {SECTION_BROKER, "mqttserver", "broker", "server", "MQTT server (empty: no MQTT)", MQTT_SERVER, true, &mqttServer, 40, NULL},
+  {SECTION_BROKER, "mqttport", "broker", "port", "MQTT port", MQTT_PORT, false, &mqttPort, 6, NULL},
+  {SECTION_BROKER, "mqttuser", "broker", "user", "MQTT user (empty: no login)", "", true, &mqttUser, 40, NULL},
+  {SECTION_BROKER, "mqttprefix", "broker", "prefix", "MQTT topic prefix", MQTT_PREFIX, false, &mqttPrefix, 40, NULL},
+  {SECTION_BROKER, "mqttclientid", "broker", "clientid", "MQTT client id, also first in status texts", MQTT_CLIENT_ID, false, &mqttClientId, 40, NULL},
+  {SECTION_FEEDS, "feedco2", "feeds", "co2", "CO2, 1 minute average", FEED_CO2, false, &feedCo2, 60, NULL},
+  {SECTION_FEEDS, "feedtemp", "feeds", "temp", "Temperature, 1 minute average", FEED_TEMPERATURE, false, &feedTemperature, 60, NULL},
+  {SECTION_FEEDS, "feedhumidity", "feeds", "humidity", "Humidity, 1 minute average", FEED_HUMIDITY, false, &feedHumidity, 60, NULL},
+  {SECTION_FEEDS, "feedhall1", "feeds", "hall1", "Hall 1 window button", FEED_HALL_1, false, &feedHall1, 60, NULL},
+  {SECTION_FEEDS, "feedhall2", "feeds", "hall2", "Hall 2 window button", FEED_HALL_2, false, &feedHall2, 60, NULL},
+  {SECTION_FEEDS, "feedauto1", "feeds", "auto1", "Hall 1 closed by the device", FEED_HALL_1_AUTOCLOSE, false, &feedHall1Autoclose, 60, NULL},
+  {SECTION_FEEDS, "feedauto2", "feeds", "auto2", "Hall 2 closed by the device", FEED_HALL_2_AUTOCLOSE, false, &feedHall2Autoclose, 60, NULL},
+  {SECTION_FEEDS, "feedlog", "feeds", "log", "Startup text", FEED_STATUS_LOG, false, &feedStatusLog, 60, NULL},
+  {SECTION_FEEDS, "feedexception", "feeds", "exception", "Errors", FEED_STATUS_EXCEPTION, false, &feedStatusException, 60, NULL}
+};
+
 // The saved password is never put in the portal page, which anyone near the
 // device can open: the access point has no password. The field starts empty.
 WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password (empty: keep the saved one)", "", 40, "autocomplete='off'");
-WiFiManagerParameter paramMqttPrefix("mqttprefix", "MQTT topic prefix", MQTT_PREFIX, 40);
+
+bool portalFieldsReady = false;
 
 // Status texts for status.log and status.exception, kept until MQTT is up
 #define STATUS_QUEUE_SIZE 8
@@ -18,13 +111,113 @@ int statusQueueLength = 0;
 void cleanMqttPrefix() {
   while (mqttPrefix.endsWith("/"))
     mqttPrefix.remove(mqttPrefix.length() - 1);
+  if (mqttPrefix.length() == 0)
+    mqttPrefix = MQTT_PREFIX;
 }
 
-// Called when the configuration portal saves
-void saveConfigCallback() {
-  mqttServer = paramMqttServer.getValue();
-  mqttPort = paramMqttPort.getValue();
-  mqttUser = paramMqttUser.getValue();
+String readSavedText(const char *space, const char *key, const char *fallback) {
+  String value = fallback;
+  preferences.begin(space, false);
+  if (preferences.isKey(key))
+    value = preferences.getString(key, fallback);
+  preferences.end();
+  return value;
+}
+
+// Keeps a text only when it differs from the firmware default
+void saveText(const char *space, const char *key, const String &value, const char *fallback) {
+  preferences.begin(space, false);
+  if (value == fallback) {
+    if (preferences.isKey(key))
+      preferences.remove(key);
+  } else if (!preferences.isKey(key) || preferences.getString(key, "") != value) {
+    preferences.putString(key, value);
+  }
+  preferences.end();
+}
+
+// MQTT settings and feed names: the saved texts, or the firmware defaults.
+// The old "mqtt" namespace holds the Adafruit IO settings and is not read.
+void loadTextSettings() {
+  for (auto &s : textSettings)
+    *s.value = readSavedText(s.space, s.key, s.fallback);
+  mqttPassword = readSavedText("broker", "password", "");
+  cleanMqttPrefix();
+}
+
+// What a change of means connecting to the broker again
+String brokerSignature() {
+  return mqttServer + "\n" + mqttPort + "\n" + mqttUser + "\n" + mqttPassword + "\n" + mqttClientId;
+}
+
+// Put the current values in the portal fields. Called whenever a setting
+// changes, also from the menu, so the page never shows an old value.
+void updatePortalFields() {
+  if (!portalFieldsReady)
+    return;
+
+  for (auto &s : choiceSettings) {
+    snprintf(s.html, sizeof(s.html),
+             "<label for='%s'>%s</label><br/><select id='%s' name='%s'>"
+             "<option value='0'%s>OFF</option><option value='1'%s>ON</option></select>\n",
+             s.id, s.label, s.id, s.id, *s.value ? "" : " selected", *s.value ? " selected" : "");
+  }
+
+  char number[12];
+  for (auto &s : numberSettings) {
+    snprintf(number, sizeof(number), "%d", *s.value);
+    s.param->setValue(number, NUMBER_FIELD_LENGTH);
+  }
+
+  for (auto &s : textSettings)
+    s.param->setValue(s.value->c_str(), s.length);
+
+  // The saved password is not shown, nor one that was just typed
+  paramMqttPassword.setValue("", 40);
+}
+
+// Called when the settings page of the portal is saved. Everything is read
+// from the fields before anything is saved, because saving puts the current
+// values back in the fields.
+void savePortalSettings() {
+  String brokerBefore = brokerSignature();
+
+  for (auto &s : choiceSettings) {
+    if (!wm.server->hasArg(s.id))
+      continue;
+    int value = wm.server->arg(s.id).toInt() != 0 ? 1 : 0;
+    if (value != *s.value) {
+      *s.value = value;
+      pChanged = true;
+    }
+  }
+
+  for (auto &s : numberSettings) {
+    const char *text = s.param->getValue();
+    char *end;
+    long value = strtol(text, &end, 10);
+    // Empty or not a number: keep the current value
+    if (end == text)
+      continue;
+    value = constrain(value, (long) s.min, (long) s.max);
+    if (value != *s.value) {
+      *s.value = value;
+      pChanged = true;
+    }
+  }
+
+  for (auto &s : textSettings) {
+    String value = s.param->getValue();
+    value.trim();
+    // Characters that would break the page when the value is shown in it
+    for (const char *c = "'\"<>"; *c; c++)
+      value.replace(String(*c), "");
+    if (value.length() == 0 && !s.allowEmpty)
+      value = s.fallback;
+    *s.value = value;
+  }
+  cleanMqttPrefix();
+
   // An empty password field keeps the saved password, since the field is
   // never filled in with it. Without a user there is no login, and the
   // password is dropped.
@@ -32,23 +225,34 @@ void saveConfigCallback() {
     mqttPassword = paramMqttPassword.getValue();
   if (mqttUser.length() == 0)
     mqttPassword = "";
-  // Don't show what was just typed if the page is opened again
-  paramMqttPassword.setValue("", 40);
-  mqttPrefix = paramMqttPrefix.getValue();
-  cleanMqttPrefix();
 
-  preferences.begin("broker", false);
-  preferences.putString("server", mqttServer);
-  preferences.putString("port", mqttPort);
-  preferences.putString("user", mqttUser);
-  preferences.putString("password", mqttPassword);
-  preferences.putString("prefix", mqttPrefix);
-  preferences.end();
-  Serial.println("MQTT Preferences saved");
+  // Numbers and choices, in the same place as changes made in the menu
+  preferencesSave();
+  applyDeviceSettings();
 
-  // Use the new settings at the next connect
-  mqtt.disconnect();
-  mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
+  for (auto &s : textSettings)
+    saveText(s.space, s.key, *s.value, s.fallback);
+  saveText("broker", "password", mqttPassword, "");
+  Serial.println("Portal settings saved");
+
+  // Use new broker settings at the next connect
+  if (brokerSignature() != brokerBefore) {
+    mqtt.disconnect();
+    mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
+  }
+
+  updatePortalFields();
+}
+
+// Let changed settings show at once
+void applyDeviceSettings() {
+  if (tftBrightness > 0) {
+    tftBrightness = screenBrightness;
+    setBacklight(tftBrightness);
+  }
+  refreshLED();
+  if (displayState == displayPreferences)
+    preferencesDisplay();
 }
 
 // FNV-1a. Identifies a default from secrets.h, to tell when it has changed
@@ -136,34 +340,53 @@ void setupWiFi() {
 
   // The password is not printed
   Serial.printf("MQTT %s:%s, user \"%s\", prefix %s, client id %s\n",
-                mqttServer.c_str(), mqttPort.c_str(), mqttUser.c_str(), mqttPrefix.c_str(), MQTT_CLIENT_ID);
+                mqttServer.c_str(), mqttPort.c_str(), mqttUser.c_str(), mqttPrefix.c_str(), mqttClientId.c_str());
 
   mqtt.begin(mqttServer.c_str(), mqttPort.toInt(), net);
 }
 
+// Build the settings page: a heading for each section, then its fields
 void setupCustomParameters() {
-  // Show the saved values in the portal, not the defaults (issue #5), except
-  // the password
-  paramMqttServer.setValue(mqttServer.c_str(), 40);
-  paramMqttPort.setValue(mqttPort.c_str(), 6);
-  paramMqttUser.setValue(mqttUser.c_str(), 40);
-  paramMqttPrefix.setValue(mqttPrefix.c_str(), 40);
+  for (int section = 0; section < SECTION_COUNT; section++) {
+    wm.addParameter(new WiFiManagerParameter(sectionHtml[section]));
 
-  wm.addParameter(&paramMqttServer);
-  wm.addParameter(&paramMqttPort);
-  wm.addParameter(&paramMqttUser);
-  wm.addParameter(&paramMqttPassword);
-  wm.addParameter(&paramMqttPrefix);
-  wm.setSaveConfigCallback(saveConfigCallback);
-  wm.setPreSaveConfigCallback(saveConfigCallback);
-  wm.setSaveParamsCallback(saveConfigCallback);
+    for (auto &s : choiceSettings) {
+      if (s.section == section)
+        wm.addParameter(new WiFiManagerParameter(s.html));
+    }
+
+    for (auto &s : numberSettings) {
+      if (s.section != section)
+        continue;
+      s.param = new WiFiManagerParameter(s.id, s.label, "", NUMBER_FIELD_LENGTH, "type='number' min='0'");
+      wm.addParameter(s.param);
+    }
+
+    for (auto &s : textSettings) {
+      if (s.section != section)
+        continue;
+      s.param = new WiFiManagerParameter(s.id, s.label, "", s.length);
+      wm.addParameter(s.param);
+      if (s.value == &mqttUser)
+        wm.addParameter(&paramMqttPassword);
+    }
+  }
+
+  // Show the current values in the portal, not the defaults (issue #5)
+  portalFieldsReady = true;
+  updatePortalFields();
+
+  // The settings have their own page, so saving a WiFi network does not
+  // touch them
+  wm.setSaveParamsCallback(savePortalSettings);
 }
 
-// Start the configuration portal on demand (issue #6), for example to move
-// the device to another WiFi network. It runs for 5 minutes or until saved,
-// and the current WiFi connection stays up meanwhile.
-void startWiFiPortal() {
+// Start the configuration portal on demand (issue #6), to change settings or
+// move the device to another WiFi network. It runs for 5 minutes or until a
+// WiFi network is saved, and the current WiFi connection stays up meanwhile.
+void startPortal() {
   Serial.println("Starting configuration portal");
+  updatePortalFields();
   wm.setConfigPortalTimeout(300);
   wm.startConfigPortal("Window Control");
 }
@@ -243,12 +466,16 @@ bool mqttConnect() {
     return true;
   }
 
+  // No server: MQTT is not used
+  if (mqttServer.length() == 0)
+    return false;
+
   Serial.print("Connecting to MQTT... ");
   bool connected;
   if (mqttUser.length() > 0)
-    connected = mqtt.connect(MQTT_CLIENT_ID, mqttUser.c_str(), mqttPassword.c_str());
+    connected = mqtt.connect(mqttClientId.c_str(), mqttUser.c_str(), mqttPassword.c_str());
   else
-    connected = mqtt.connect(MQTT_CLIENT_ID);
+    connected = mqtt.connect(mqttClientId.c_str());
 
   if (!connected) {
     Serial.printf("MQTT connection failed, error %d, return code %d\n", mqtt.lastError(), mqtt.returnCode());
@@ -279,7 +506,11 @@ bool mqttConnect() {
 }
 
 // One number per message, QoS 1, not retained
-bool mqttPublish(const char *feed, const char *payload) {
+bool mqttPublish(const String &feed, const char *payload) {
+  // A feed set to "-" in the portal is not sent
+  if (feed == "-")
+    return true;
+
   String topic = mqttPrefix + "/" + feed;
   if (mqtt.publish(topic.c_str(), payload, false, 1)) {
     Serial.printf("MQTT %s %s\n", topic.c_str(), payload);
@@ -298,17 +529,17 @@ void mqttSend() {
 
   if (co2Known()) {
     snprintf(value, sizeof(value), "%u", a1);
-    mqttPublish(FEED_CO2, value);
+    mqttPublish(feedCo2, value);
   }
 
   if (temperatureCount > 0) {
     snprintf(value, sizeof(value), "%.1f", temperatureSum / temperatureCount);
-    mqttPublish(FEED_TEMPERATURE, value);
+    mqttPublish(feedTemperature, value);
   }
 
   if (humidityCount > 0) {
     snprintf(value, sizeof(value), "%.0f", humiditySum / humidityCount);
-    mqttPublish(FEED_HUMIDITY, value);
+    mqttPublish(feedHumidity, value);
   }
 }
 
@@ -326,40 +557,40 @@ void logDiagnostics() {
 }
 
 void mqttSendEvent(Event event) {
-  const char *feed;
+  const String *feed;
   const char *value;
 
   switch (event) {
     case RECEIVE_OPEN:
-      feed = FEED_HALL_1;
+      feed = &feedHall1;
       value = "1";
       break;
     case RECEIVE_OPEN_2:
-      feed = FEED_HALL_2;
+      feed = &feedHall2;
       value = "1";
       break;
     case RECEIVE_CLOSE:
-      feed = FEED_HALL_1;
+      feed = &feedHall1;
       value = "0";
       break;
     case RECEIVE_CLOSE_2:
-      feed = FEED_HALL_2;
+      feed = &feedHall2;
       value = "0";
       break;
     case RECEIVE_STOP:
-      feed = FEED_HALL_1;
+      feed = &feedHall1;
       value = "0.5";
       break;
     case RECEIVE_STOP_2:
-      feed = FEED_HALL_2;
+      feed = &feedHall2;
       value = "0.5";
       break;
     case SEND_CLOSE:
-      feed = FEED_HALL_1_AUTOCLOSE;
+      feed = &feedHall1Autoclose;
       value = "1";
       break;
     case SEND_CLOSE_2:
-      feed = FEED_HALL_2_AUTOCLOSE;
+      feed = &feedHall2Autoclose;
       value = "1";
       break;
     default:
@@ -370,9 +601,9 @@ void mqttSendEvent(Event event) {
   // No connect attempt here: a failing connect blocks for seconds while the
   // buttons are not read. The main loop reconnects every minute.
   if (mqtt.connected())
-    mqttPublish(feed, value);
+    mqttPublish(*feed, value);
   else
-    Serial.printf("MQTT not connected, %s %s not sent\n", feed, value);
+    Serial.printf("MQTT not connected, %s %s not sent\n", feed->c_str(), value);
 }
 
 // Startup text and other information, to status.log
@@ -407,8 +638,8 @@ void queueStatus(bool exception, String text) {
 
 void sendStatusQueue() {
   while (statusQueueLength > 0 && mqtt.connected()) {
-    String payload = String(MQTT_CLIENT_ID) + ": " + statusQueue[0];
-    if (!mqttPublish(statusQueueException[0] ? FEED_STATUS_EXCEPTION : FEED_STATUS_LOG, payload.c_str()))
+    String payload = mqttClientId + ": " + statusQueue[0];
+    if (!mqttPublish(statusQueueException[0] ? feedStatusException : feedStatusLog, payload.c_str()))
       return;
 
     for (int i = 1; i < statusQueueLength; i++) {
