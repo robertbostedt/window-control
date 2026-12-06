@@ -16,9 +16,20 @@ WiFi and MQTT is configured using a computer or mobile device. If not connected 
 
 A default WiFi network and an MQTT login can be built into the firmware: copy `window-control/secrets.example.h` to `secrets.h` and fill it in. The device switches to that network, and starts using that login, at its first start with the new firmware. What is saved later in the portal stays until the values in `secrets.h` change.
 
-To change WiFi or MQTT settings later, choose WiFi Setup, Start portal in the menu. The access point "Window Control" then runs for 5 minutes, and the screen shows "Portal" in the bottom right corner. A hidden network is entered by name on the WiFi page.
+To change settings or WiFi network later, choose Settings Portal, Start in the menu. The access point "Window Control" then runs for 5 minutes, and the screen shows "Portal" in the bottom right corner. The device stays on its WiFi network meanwhile, so the same pages can also be opened at its IP address on that network. A hidden network is entered by name on the WiFi page.
 
-Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. The portal does not show the saved MQTT password: leave that field empty to keep it, and clear the user to remove the login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default:
+The Setup page of the portal has every setting of the menu, with the same names, and some that are not in the menu:
+
+| Section | Settings |
+|---|---|
+| Window control | Mode, CO2 Warning, CO2 Target, Minimum Temperature, Max Open Time, Min Open Time, Hall 2 Open Time |
+| Device | CO2 warning LED on or off, seconds until the screen goes dark, screen brightness |
+| MQTT broker | Server, port, user, password, topic prefix, client id |
+| MQTT feeds | The name of each feed in the table below |
+
+MQTT texts are saved only when they differ from the defaults in `window-control/mqtt_config.h`, so a changed default in a later firmware takes effect unless that text was changed in the portal.
+
+Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. The portal does not show the saved MQTT password: leave that field empty to keep it, and clear the user to remove the login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default. A feed name left empty in the portal goes back to its default, and a feed set to `-` is not sent. The default feeds:
 
 | Feed | Payload |
 |---|---|

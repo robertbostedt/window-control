@@ -290,7 +290,7 @@ typedef enum {
   ENUM,
 	NUMBER,
   CO2CAL,
-  WIFIPORTAL
+  PORTAL
 } MenuItemType;
 
 typedef struct {
@@ -310,7 +310,7 @@ MenuItem menuItems[] {
   {.type = NUMBER, .name = "Min Open Time (min)", .value = &openTimeLowerThreshold, .text = NULL},
   {.type = NUMBER, .name = "Hall 2 Open Time (min)", .value = &openTime2Threshold, .text = NULL},
   {.type = CO2CAL, .name = "CO2 Calibration", .value = NULL, .text = "Set now"},
-  {.type = WIFIPORTAL, .name = "WiFi Setup", .value = NULL, .text = "Start portal"}
+  {.type = PORTAL, .name = "Settings Portal", .value = NULL, .text = "Start"}
 };
 
 void enumToText(int value) {
@@ -446,9 +446,16 @@ void preferencesSave() {
     preferences.putInt("openMin", openTimeLowerThreshold);
     preferences.putInt("open2", openTime2Threshold);
     preferences.putInt("tempMin", tempLowerThreshold);
+    // Changed in the portal only
+    preferences.putInt("screenOff", screenTimeout);
+    preferences.putInt("brightness", screenBrightness);
+    preferences.putInt("led", ledWarning);
     preferences.end();
     pChanged = false;
     Serial.println("Preferences saved");
+
+    // The portal shows the same settings
+    updatePortalFields();
   }
 }
 
@@ -486,10 +493,10 @@ void preferencesHandleButtons(int button) {
         myMHZ19.calibrate();
         preferencesSave();
         showDefaultDisplay();
-      } else if (menuItems[pIndex].type == WIFIPORTAL) {
-        // Access point for changing WiFi and MQTT settings (issue #6)
+      } else if (menuItems[pIndex].type == PORTAL) {
+        // Access point for changing settings and WiFi network (issue #6)
         preferencesSave();
-        startWiFiPortal();
+        startPortal();
         showDefaultDisplay();
       } else {
         pSelected = !pSelected;
