@@ -8,5 +8,5 @@ build/
 # Flash backups contain WiFi and MQTT passwords
 *.bin
 
-# Local default WiFi network with password, see secrets.example.h
+# Local default WiFi network and MQTT login with passwords, see secrets.example.h
 window-control/secrets.h

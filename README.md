@@ -14,7 +14,7 @@ Preferences can be set from a menu. If device screen is off, press any keys to t
 
 WiFi and MQTT is configured using a computer or mobile device. If not connected before, an access point will be available. Connect to it and choose WiFi network the device should connect to.
 
-A default WiFi network can be built into the firmware: copy `window-control/secrets.example.h` to `secrets.h` and fill it in. The device switches to that network at its first start with the new firmware.
+A default WiFi network and an MQTT login can be built into the firmware: copy `window-control/secrets.example.h` to `secrets.h` and fill it in. The device switches to that network, and starts using that login, at its first start with the new firmware. What is saved later in the portal stays until the values in `secrets.h` change.
 
 To change WiFi or MQTT settings later, choose WiFi Setup, Start portal in the menu. The access point "Window Control" then runs for 5 minutes, and the screen shows "Portal" in the bottom right corner. A hidden network is entered by name on the WiFi page.
 

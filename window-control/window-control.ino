@@ -31,7 +31,7 @@
 #include "fonts.h"
 #include "mqtt_config.h"
 
-// Optional default WiFi network, see secrets.example.h
+// Optional default WiFi network and MQTT login, see secrets.example.h
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif
@@ -326,6 +326,7 @@ void setup()
   preferences.end();
   // MQTT settings. The old "mqtt" namespace holds the Adafruit IO settings
   // and is no longer read.
+  applyDefaultMqttLogin();
   preferences.begin("broker", true);
   mqttServer = preferences.getString("server", mqttServer);
   mqttPort = preferences.getString("port", mqttPort);

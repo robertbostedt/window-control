@@ -41,6 +41,42 @@ void saveConfigCallback() {
   mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
 }
 
+// FNV-1a. Identifies a default from secrets.h, to tell when it has changed
+// without keeping a second copy of the password.
+uint32_t textHash(const char *text) {
+  uint32_t hash = 2166136261u;
+  for (; *text; text++)
+    hash = (hash ^ (uint8_t) *text) * 16777619u;
+  return hash;
+}
+
+// Default MQTT login from secrets.h, for when the broker requires one. It is
+// applied like the default WiFi network: once, at the first start with it, so
+// a login saved later in the portal stays until the default changes. It is
+// written to the saved settings, which setup() reads right afterwards. An
+// empty user is not applied.
+void applyDefaultMqttLogin() {
+#if defined(DEFAULT_MQTT_USER) && defined(DEFAULT_MQTT_PASSWORD)
+  // The portal fields hold 40 characters, a longer value would be cut there
+  static_assert(sizeof(DEFAULT_MQTT_USER) <= 41 && sizeof(DEFAULT_MQTT_PASSWORD) <= 41,
+                "DEFAULT_MQTT_USER and DEFAULT_MQTT_PASSWORD can be at most 40 characters");
+
+  if (sizeof(DEFAULT_MQTT_USER) <= 1)
+    return;
+
+  uint32_t hash = textHash(DEFAULT_MQTT_USER "\n" DEFAULT_MQTT_PASSWORD);
+
+  preferences.begin("broker", false);
+  if (preferences.getUInt("loginhash", 0) != hash) {
+    Serial.println("Applying default MQTT user " DEFAULT_MQTT_USER);
+    preferences.putString("user", DEFAULT_MQTT_USER);
+    preferences.putString("password", DEFAULT_MQTT_PASSWORD);
+    preferences.putUInt("loginhash", hash);
+  }
+  preferences.end();
+#endif
+}
+
 // Default WiFi network from secrets.h, which is not in git. A new default is
 // applied once, at the first start with it, so a network chosen later in the
 // portal stays until the default changes. WiFiManager then connects to it as
@@ -52,10 +88,7 @@ void applyDefaultWiFi() {
     return;
   }
 
-  // Remember which default was applied by a hash, not the password itself
-  uint32_t hash = 2166136261u;
-  for (const char *p = DEFAULT_WIFI_SSID "\n" DEFAULT_WIFI_PASSWORD; *p; p++)
-    hash = (hash ^ (uint8_t) *p) * 16777619u;
+  uint32_t hash = textHash(DEFAULT_WIFI_SSID "\n" DEFAULT_WIFI_PASSWORD);
 
   preferences.begin("wifidefault", false);
   if (preferences.getUInt("hash", 0) != hash) {
