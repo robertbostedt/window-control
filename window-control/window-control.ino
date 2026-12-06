@@ -158,8 +158,16 @@ bool windowOpen2 = false;
 unsigned int a1;
 unsigned int a5;
 unsigned int a15;
-float temperature;
-unsigned int humidity;
+float temperature = NAN;  // NAN while unknown
+float humidity = NAN;     // NAN while unknown
+
+// Sensor health
+#define CO2_FAILURES 3         // failed CO2 readings in a row before CO2 counts as unknown
+#define DHT_TIMEOUT 300000     // ms without a DHT reading before temperature and humidity count as unknown
+int co2Failures = 0;
+bool co2Error = false;
+unsigned long dhtValidTime = 0;
+bool dhtError = false;
 
 // Valid readings since the last MQTT send, for one minute averages
 float temperatureSum = 0;
@@ -209,11 +217,16 @@ void setBacklight(int brightness) {
 #endif
 }
 
+// CO2 level is known: a valid reading since start and no recent failures
+bool co2Known() {
+  return a1 > 0 && co2Failures < CO2_FAILURES;
+}
+
 void refreshLED() {
   if (ledWarning) {
-    if (a1 >= co2UpperThreshold) {
+    if (co2Known() && a1 >= co2UpperThreshold) {
       digitalWrite(LED, HIGH);
-    } else if (a1 < co2UpperThreshold) {
+    } else {
       digitalWrite(LED, LOW);
     }
   }
@@ -260,10 +273,10 @@ void actionOnSensor() {
 
     if (diff >= openTimeUpperThreshold)
       closeWindow();
-    else if (temperature <= tempLowerThreshold)
+    else if (!isnan(temperature) && temperature <= tempLowerThreshold)
       closeWindow();
     else if (diff >= openTimeLowerThreshold) {
-      if ((mode == CO2TIME) && (a1 <= co2LowerThreshold)) {
+      if ((mode == CO2TIME) && co2Known() && (a1 <= co2LowerThreshold)) {
         closeWindow();
       }
     }

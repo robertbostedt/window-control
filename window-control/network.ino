@@ -236,7 +236,7 @@ void mqttSend() {
 
   char value[16];
 
-  if (a1 > 0) {
+  if (co2Known()) {
     snprintf(value, sizeof(value), "%u", a1);
     mqttPublish(FEED_CO2, value);
   }

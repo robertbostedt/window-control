@@ -61,6 +61,16 @@ void printSmallValueText(const char *text, unsigned int x, unsigned int y) {
   gfx->println(text);
 }
 
+// Temperature for the display, "--" while unknown. 0x7E is drawn as the
+// degree sign in the custom font.
+const char *temperatureText() {
+  if (isnan(temperature))
+    sprintf(textDisplay, "-- %cC", (char) 0x7E);
+  else
+    sprintf(textDisplay, "%.1f %cC", temperature, (char) 0x7E);
+  return textDisplay;
+}
+
 // Most stats
 void refreshDisplay() {
   displayState = displayStats;
@@ -97,17 +107,22 @@ void refreshDisplay() {
 
   y += 30;
 
-  printValue(a1, x, y);
+  if (co2Known())
+    printValue(a1, x, y);
+  else
+    printValueText("--", x, y);
 
-  sprintf(textDisplay, "%.1f %cC\0", temperature, (char) 0x7E);
-  printValueText(textDisplay, x + 120, y);
+  printValueText(temperatureText(), x + 120, y);
   
   y += 20;
   printHeader("Humidity", x, y);
 
   y += 20;
 
-  sprintf(textDisplay, "%d %%", humidity);
+  if (isnan(humidity))
+    sprintf(textDisplay, "-- %%");
+  else
+    sprintf(textDisplay, "%.0f %%", humidity);
   printSmallValueText(textDisplay, x, y);
 
   y = 190;
@@ -200,7 +215,10 @@ void windowOpenDisplay() {
   gfx->setFont(&URW_Gothic_L_Book_30);
   gfx->setCursor(x, y);
   gfx->setTextColor(LIGHTGREY);
-  gfx->print(a1);
+  if (co2Known())
+    gfx->print(a1);
+  else
+    gfx->print("--");
   gfx->println(" ppm");
 
   y += 30;
@@ -212,8 +230,7 @@ void windowOpenDisplay() {
   gfx->setFont(&URW_Gothic_L_Book_30);
   gfx->setCursor(x, y);
   gfx->setTextColor(LIGHTGREY);
-  sprintf(textDisplay, "%.1f %cC\0", temperature, (char) 0x7E);
-  gfx->println(textDisplay);
+  gfx->println(temperatureText());
 
   drawNetworkStatus();
 }

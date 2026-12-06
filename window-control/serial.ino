@@ -17,6 +17,6 @@ void serialLog() {
   Serial.print(temperature);
   Serial.print(" °C");
   Serial.print(" Humidity: ");
-  Serial.print(humidity);
+  Serial.print(humidity, 0);
   Serial.println(" %");
 }
