@@ -1,4 +1,4 @@
-char timeDisplay[8];
+char timeDisplay[12]; // "HH:MM:SS", or shorter text padded with spaces, plus terminator
 char textDisplay[40];
 
 void setupDisplay() {
