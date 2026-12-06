@@ -76,7 +76,7 @@ FTDebouncer pinDebouncer;
 // Network
 WiFiManager wm;
 WiFiClient net;
-MQTTClient mqtt(256);
+MQTTClient mqtt(512);  // buffer for topic and payload, status texts are the longest
 
 // Configuration
 Preferences preferences;
