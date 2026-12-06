@@ -29,6 +29,7 @@
 #include <MQTT.h>
 
 #include "fonts.h"
+#include "mqtt_config.h"
 
 // Optional default WiFi network, see secrets.example.h
 #if __has_include("secrets.h")
@@ -96,18 +97,12 @@ int openTimeLowerThreshold = 5;
 int openTime2Threshold = 10;
 int tempLowerThreshold = 16;
 
-// MQTT broker on the Pi. An empty user means connecting without user name.
-#define MQTT_SERVER "10.0.0.75"
-#define MQTT_PORT "1883"
-#define MQTT_USER ""
-#define MQTT_PASSWORD ""
-#define MQTT_PREFIX "sobhanasensors/feeds"
-#define MQTT_CLIENT_ID "fonsterstyrning-dhammasal"
-
+// MQTT settings in use, defaults from mqtt_config.h. An empty user means
+// connecting without user name.
 String mqttServer = MQTT_SERVER;
 String mqttPort = MQTT_PORT;
-String mqttUser = MQTT_USER;
-String mqttPassword = MQTT_PASSWORD;
+String mqttUser = "";
+String mqttPassword = "";
 String mqttPrefix = MQTT_PREFIX;
 
 // Stats

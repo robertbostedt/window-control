@@ -1,19 +1,9 @@
-// MQTT topics under the prefix (default sobhanasensors/feeds), one number per
-// message, as the other sensors at the centre send them
-#define FEED_CO2 "inomhusklimat-co2.dhammasal-co2"
-#define FEED_TEMPERATURE "inomhusklimat-temp.dhammasal-temp"
-#define FEED_HUMIDITY "inomhusklimat-fukt.dhammasal-fukt"
-#define FEED_HALL_1 "fonster.dhammasal-sal1"
-#define FEED_HALL_2 "fonster.dhammasal-sal2"
-#define FEED_HALL_1_AUTOCLOSE "fonster.dhammasal-sal1-autostangt"
-#define FEED_HALL_2_AUTOCLOSE "fonster.dhammasal-sal2-autostangt"
-#define FEED_STATUS_LOG "status.log"
-#define FEED_STATUS_EXCEPTION "status.exception"
+// Broker address and topic names are in mqtt_config.h
 
 WiFiManagerParameter paramMqttServer("mqttserver", "MQTT server", MQTT_SERVER, 40);
 WiFiManagerParameter paramMqttPort("mqttport", "MQTT port", MQTT_PORT, 6);
-WiFiManagerParameter paramMqttUser("mqttuser", "MQTT user (empty: no login)", MQTT_USER, 40);
-WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password", MQTT_PASSWORD, 40);
+WiFiManagerParameter paramMqttUser("mqttuser", "MQTT user (empty: no login)", "", 40);
+WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password", "", 40);
 WiFiManagerParameter paramMqttPrefix("mqttprefix", "MQTT topic prefix", MQTT_PREFIX, 40);
 
 // Status texts for status.log and status.exception, kept until MQTT is up
