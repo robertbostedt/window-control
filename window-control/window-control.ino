@@ -30,6 +30,11 @@
 
 #include "fonts.h"
 
+// Optional default WiFi network, see secrets.example.h
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
 // CO2 sensor
 #define RX_PIN 16                                          // Rx pin which the MHZ19 Tx pin is attached to
 #define TX_PIN 17                                          // Tx pin which the MHZ19 Rx pin is attached to

@@ -51,9 +51,36 @@ void saveConfigCallback() {
   mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
 }
 
+// Default WiFi network from secrets.h, which is not in git. A new default is
+// applied once, at the first start with it, so a network chosen later in the
+// portal stays until the default changes. WiFiManager then connects to it as
+// the saved network.
+void applyDefaultWiFi() {
+#if defined(DEFAULT_WIFI_SSID) && defined(DEFAULT_WIFI_PASSWORD)
+  if (sizeof(DEFAULT_WIFI_PASSWORD) <= 1) {
+    Serial.println("Default WiFi in secrets.h has no password, not applied");
+    return;
+  }
+
+  // Remember which default was applied by a hash, not the password itself
+  uint32_t hash = 2166136261u;
+  for (const char *p = DEFAULT_WIFI_SSID "\n" DEFAULT_WIFI_PASSWORD; *p; p++)
+    hash = (hash ^ (uint8_t) *p) * 16777619u;
+
+  preferences.begin("wifidefault", false);
+  if (preferences.getUInt("hash", 0) != hash) {
+    Serial.println("Applying default WiFi network " DEFAULT_WIFI_SSID);
+    WiFi.begin(DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASSWORD);
+    preferences.putUInt("hash", hash);
+  }
+  preferences.end();
+#endif
+}
+
 void setupWiFi() {
   // WiFi & Config
   WiFi.mode(WIFI_STA);
+  applyDefaultWiFi();
   //wm.resetSettings();
   wm.setConfigPortalBlocking(false);
   wm.setConfigPortalTimeout(60);
