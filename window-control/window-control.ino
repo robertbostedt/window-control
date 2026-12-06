@@ -227,6 +227,13 @@ void closeWindow() {
   delay(100);
   digitalWrite(CLOSE_OUT, LOW);
 
+  // Count the window as closed now. The close input cannot be relied on to
+  // see the pulse: the buttons are only read in loop(), and the whole pulse
+  // happens inside the delay above. Without this the pulse would repeat
+  // every 10 s.
+  windowOpen = false;
+  closeTime = millis();
+
   mqttSendEvent(SEND_CLOSE);
 }
 
@@ -237,6 +244,10 @@ void closeWindow2() {
   digitalWrite(CLOSE_OUT_2, HIGH);
   delay(100);
   digitalWrite(CLOSE_OUT_2, LOW);
+
+  // Count the window as closed now, see closeWindow()
+  windowOpen2 = false;
+  closeTime2 = millis();
 
   mqttSendEvent(SEND_CLOSE_2);
 }
