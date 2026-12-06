@@ -18,7 +18,7 @@ A default WiFi network and an MQTT login can be built into the firmware: copy `w
 
 To change WiFi or MQTT settings later, choose WiFi Setup, Start portal in the menu. The access point "Window Control" then runs for 5 minutes, and the screen shows "Portal" in the bottom right corner. A hidden network is entered by name on the WiFi page.
 
-Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default:
+Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. The portal does not show the saved MQTT password: leave that field empty to keep it, and clear the user to remove the login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default:
 
 | Feed | Payload |
 |---|---|

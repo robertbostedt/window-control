@@ -3,7 +3,9 @@
 WiFiManagerParameter paramMqttServer("mqttserver", "MQTT server", MQTT_SERVER, 40);
 WiFiManagerParameter paramMqttPort("mqttport", "MQTT port", MQTT_PORT, 6);
 WiFiManagerParameter paramMqttUser("mqttuser", "MQTT user (empty: no login)", "", 40);
-WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password", "", 40);
+// The saved password is never put in the portal page, which anyone near the
+// device can open: the access point has no password. The field starts empty.
+WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password (empty: keep the saved one)", "", 40, "autocomplete='off'");
 WiFiManagerParameter paramMqttPrefix("mqttprefix", "MQTT topic prefix", MQTT_PREFIX, 40);
 
 // Status texts for status.log and status.exception, kept until MQTT is up
@@ -23,7 +25,15 @@ void saveConfigCallback() {
   mqttServer = paramMqttServer.getValue();
   mqttPort = paramMqttPort.getValue();
   mqttUser = paramMqttUser.getValue();
-  mqttPassword = paramMqttPassword.getValue();
+  // An empty password field keeps the saved password, since the field is
+  // never filled in with it. Without a user there is no login, and the
+  // password is dropped.
+  if (strlen(paramMqttPassword.getValue()) > 0)
+    mqttPassword = paramMqttPassword.getValue();
+  if (mqttUser.length() == 0)
+    mqttPassword = "";
+  // Don't show what was just typed if the page is opened again
+  paramMqttPassword.setValue("", 40);
   mqttPrefix = paramMqttPrefix.getValue();
   cleanMqttPrefix();
 
@@ -132,11 +142,11 @@ void setupWiFi() {
 }
 
 void setupCustomParameters() {
-  // Show the saved values in the portal, not the defaults (issue #5)
+  // Show the saved values in the portal, not the defaults (issue #5), except
+  // the password
   paramMqttServer.setValue(mqttServer.c_str(), 40);
   paramMqttPort.setValue(mqttPort.c_str(), 6);
   paramMqttUser.setValue(mqttUser.c_str(), 40);
-  paramMqttPassword.setValue(mqttPassword.c_str(), 40);
   paramMqttPrefix.setValue(mqttPrefix.c_str(), 40);
 
   wm.addParameter(&paramMqttServer);
