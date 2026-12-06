@@ -99,6 +99,15 @@ void setupCustomParameters() {
   wm.setSaveParamsCallback(saveConfigCallback);
 }
 
+// Start the configuration portal on demand (issue #6), for example to move
+// the device to another WiFi network. It runs for 5 minutes or until saved,
+// and the current WiFi connection stays up meanwhile.
+void startWiFiPortal() {
+  Serial.println("Starting configuration portal");
+  wm.setConfigPortalTimeout(300);
+  wm.startConfigPortal("Window Control");
+}
+
 // Reconnect WiFi while it stays down: Arduino-ESP32 2.0.5 and older do not
 // reconnect by themselves after several common disconnect reasons.
 // As a last resort restart when MQTT has been down too long, but only while

@@ -14,6 +14,8 @@ Preferences can be set from a menu. If device screen is off, press any keys to t
 
 WiFi and MQTT is configured using a computer or mobile device. If not connected before, an access point will be available. Connect to it and choose WiFi network the device should connect to.
 
+To change WiFi or MQTT settings later, choose WiFi Setup, Start portal in the menu. The access point "Window Control" then runs for 5 minutes, and the screen shows "Portal" in the bottom right corner. A hidden network is entered by name on the WiFi page.
+
 Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS. An empty user connects without login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default:
 
 | Feed | Payload |

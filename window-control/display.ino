@@ -143,6 +143,14 @@ void drawNetworkStatus() {
   gfx->setFont(&URW_Gothic_L_Book_16);
   gfx->setTextSize(1);
 
+  // While the configuration portal runs, show that instead
+  if (wm.getConfigPortalActive()) {
+    gfx->setCursor(140, 230);
+    gfx->setTextColor(CYAN);
+    gfx->print("Portal");
+    return;
+  }
+
   gfx->setCursor(140, 230);
   gfx->setTextColor(WiFi.status() == WL_CONNECTED ? GREEN : RED);
   gfx->print("WiFi");
@@ -264,7 +272,8 @@ typedef enum {
 	TEXT,
   ENUM,
 	NUMBER,
-  CO2CAL
+  CO2CAL,
+  WIFIPORTAL
 } MenuItemType;
 
 typedef struct {
@@ -283,7 +292,8 @@ MenuItem menuItems[] {
   {.type = NUMBER, .name = "Max Open Time (min)", .value = &openTimeUpperThreshold, .text = NULL},
   {.type = NUMBER, .name = "Min Open Time (min)", .value = &openTimeLowerThreshold, .text = NULL},
   {.type = NUMBER, .name = "Hall 2 Open Time (min)", .value = &openTime2Threshold, .text = NULL},
-  {.type = CO2CAL, .name = "CO2 Calibration", .value = NULL, .text = "Set now"}
+  {.type = CO2CAL, .name = "CO2 Calibration", .value = NULL, .text = "Set now"},
+  {.type = WIFIPORTAL, .name = "WiFi Setup", .value = NULL, .text = "Start portal"}
 };
 
 void enumToText(int value) {
@@ -450,6 +460,11 @@ void preferencesHandleButtons(int button) {
         // Calibrate CO2 lowest point to current value        
         myMHZ19.calibrate();
         preferencesSave();
+        showDefaultDisplay();
+      } else if (menuItems[pIndex].type == WIFIPORTAL) {
+        // Access point for changing WiFi and MQTT settings (issue #6)
+        preferencesSave();
+        startWiFiPortal();
         showDefaultDisplay();
       } else {
         pSelected = !pSelected;
