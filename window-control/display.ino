@@ -133,7 +133,23 @@ void refreshDisplay() {
     gfx->println("ON");
   }
 
+  drawNetworkStatus();
+
   refreshTime();
+}
+
+// WiFi and MQTT in the bottom right corner: green when up, red when down
+void drawNetworkStatus() {
+  gfx->setFont(&URW_Gothic_L_Book_16);
+  gfx->setTextSize(1);
+
+  gfx->setCursor(140, 230);
+  gfx->setTextColor(WiFi.status() == WL_CONNECTED ? GREEN : RED);
+  gfx->print("WiFi");
+
+  gfx->setCursor(185, 230);
+  gfx->setTextColor(mqtt.connected() ? GREEN : RED);
+  gfx->print("MQTT");
 }
 
 // Default view: the window open view while hall 1 is open and mode is on,
@@ -190,6 +206,8 @@ void windowOpenDisplay() {
   gfx->setTextColor(LIGHTGREY);
   sprintf(textDisplay, "%.1f %cC\0", temperature, (char) 0x7E);
   gfx->println(textDisplay);
+
+  drawNetworkStatus();
 }
 
 void windowOpeningDisplay(int hall) {
