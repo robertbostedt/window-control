@@ -368,8 +368,10 @@ void loop()
 
   // Send to MQTT server
   if (millis() - mqttTime >= 60000) {
-    if (WiFi.status() == WL_CONNECTED)
+    if (WiFi.status() == WL_CONNECTED) {
       mqttSend();
+      mqttSendDiagnostics();
+    }
     
     mqttTime = millis();
   }

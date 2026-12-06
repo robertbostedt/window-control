@@ -138,6 +138,34 @@ void mqttSend() {
   }
 }
 
+// Signal strength (dBm), free heap, largest free heap block (bytes; TLS
+// needs one of about 40 kB) and uptime (minutes). Sent apart from the sensor
+// values, so a full Adafruit IO account that cannot create these feeds does
+// not affect them. Also works as the heartbeat for the network watchdog.
+void mqttSendDiagnostics() {
+  char diag[80];
+  snprintf(diag, sizeof(diag), "rssi,%d\nheap,%u\nheap-block,%u\nuptime,%lu",
+           WiFi.RSSI(), (unsigned) ESP.getFreeHeap(), (unsigned) ESP.getMaxAllocHeap(), millis() / 60000);
+
+  Serial.print("RSSI/Heap/Block/Uptime: ");
+  Serial.print(WiFi.RSSI());
+  Serial.print("/");
+  Serial.print(ESP.getFreeHeap());
+  Serial.print("/");
+  Serial.print(ESP.getMaxAllocHeap());
+  Serial.print("/");
+  Serial.println(millis() / 60000);
+
+  if (mqttConnect()) {
+    if (mqtt.publish(mqttTopic.c_str(), diag)) {
+      mqttOkTime = millis();
+      Serial.println("MQTT send diagnostics OK!");
+    } else {
+      Serial.println("MQTT send diagnostics Failed");
+    }
+  }
+}
+
 void mqttSendEvent(Event event) {
   switch (event) {
     case RECEIVE_OPEN:
