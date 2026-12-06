@@ -48,6 +48,7 @@ void onPinActivated(int pinNumber) {
         break;
       }
       switch(displayState) {
+        case displayWindowOpen:
         case displayStats:
           preferencesDisplay();
           break;
@@ -109,7 +110,7 @@ void onPinDeactivated(int pinNumber) {
       if (stop) {
         windowOpen = false;
         closeTime = millis();
-        refreshDisplay();
+        showDefaultDisplay();
         mqttSendEvent(RECEIVE_STOP);
       }
 
@@ -120,7 +121,7 @@ void onPinDeactivated(int pinNumber) {
       if (stop2) {
         windowOpen2 = false;
         closeTime2 = millis();
-        refreshDisplay();
+        showDefaultDisplay();
         mqttSendEvent(RECEIVE_STOP_2);
       }
 

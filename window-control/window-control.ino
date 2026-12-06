@@ -128,6 +128,7 @@ unsigned long openTime2 = millis();
 unsigned long closeTime = millis();
 unsigned long closeTime2 = millis();
 unsigned long lastActionTime = millis();
+unsigned long toastStartTime = 0;
 unsigned long mqttTime = -30000;
 
 // State
@@ -359,13 +360,13 @@ void loop()
     mqttTime = millis();
   }
 
-  // Reset display to default
-  if ((displayState == displayWindowClosing || displayState == displayWindowOpening) && (millis() - lastActionTime) > toastTime) {
-    refreshDisplay();
+  // Return to the default view when a toast has been shown long enough
+  if ((displayState == displayWindowClosing || displayState == displayWindowOpening) && (millis() - toastStartTime) > toastTime) {
+    showDefaultDisplay();
   }
 
-  // Return to main view automatically after windows opened if mode is off
-  if (mode == OFF && displayState == displayWindowOpen && (millis() - openTime) > toastTime) {
+  // Leave the window open view when it no longer applies
+  if (displayState == displayWindowOpen && (mode == OFF || !windowOpen)) {
     refreshDisplay();
   }
 }

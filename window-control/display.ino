@@ -136,6 +136,15 @@ void refreshDisplay() {
   refreshTime();
 }
 
+// Default view: the window open view while hall 1 is open and mode is on,
+// otherwise the main view
+void showDefaultDisplay() {
+  if (mode != OFF && windowOpen)
+    windowOpenDisplay();
+  else
+    refreshDisplay();
+}
+
 // Window open display
 void windowOpenDisplay() {
   displayState = displayWindowOpen;
@@ -185,6 +194,7 @@ void windowOpenDisplay() {
 
 void windowOpeningDisplay(int hall) {
   displayState = displayWindowOpening;
+  toastStartTime = millis();
 
   int x = 0;
   int y = 40;
@@ -206,6 +216,7 @@ void windowOpeningDisplay(int hall) {
 
 void windowClosingDisplay(int hall) {
   displayState = displayWindowClosing;
+  toastStartTime = millis();
 
   int x = 0;
   int y = 40;
@@ -416,12 +427,12 @@ void preferencesHandleButtons(int button) {
       if (pIndex == 0) {
         // Close preferences
         preferencesSave();
-        refreshDisplay();
+        showDefaultDisplay();
       } else if (menuItems[pIndex].type == CO2CAL) {
         // Calibrate CO2 lowest point to current value        
         myMHZ19.calibrate();
         preferencesSave();
-        refreshDisplay();
+        showDefaultDisplay();
       } else {
         pSelected = !pSelected;
         preferencesDisplay();
