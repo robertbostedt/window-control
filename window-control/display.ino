@@ -427,8 +427,9 @@ void preferencesSelectedButtons(int button) {
       decreaseValue();
       break;
     case BTN_MIDDLE:
-      // Save
+      // Confirm and save
       pSelected = false;
+      preferencesSave();
       break;
   }
 
@@ -449,6 +450,13 @@ void preferencesSave() {
     pChanged = false;
     Serial.println("Preferences saved");
   }
+}
+
+// Leave edit mode and save when the menu is left some other way than Back,
+// for example by a window button
+void leavePreferences() {
+  pSelected = false;
+  preferencesSave();
 }
 
 void preferencesHandleButtons(int button) {

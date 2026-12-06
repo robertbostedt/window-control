@@ -8,7 +8,7 @@ Hardware hooks in parallel to existing buttons used to control windows.
 
 # Configuration
 
-Preferences can be set from a menu. If device screen is off, press any keys to turn it on, then press any key again to open preferences. Navigate preferences with up and down buttons. Select for change with middle button. Change value with up and down. Confirm change with middle button. Save preferences by selecting Go Back which will bring you to the main screen.
+Preferences can be set from a menu. If device screen is off, press any keys to turn it on, then press any key again to open preferences. Navigate preferences with up and down buttons. Select for change with middle button. Change value with up and down. Confirm change with middle button, which also saves it. Changes are saved as well when the menu is left some other way. Go Back brings you to the main screen.
 
 ![Menu](resources/menu.jpeg)
 

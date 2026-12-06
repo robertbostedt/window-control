@@ -131,6 +131,7 @@ unsigned long closeTime = millis();
 unsigned long closeTime2 = millis();
 unsigned long lastActionTime = millis();
 unsigned long toastStartTime = 0;
+bool inPreferences = false;
 unsigned long mqttTime = -30000;
 
 // Network watchdog
@@ -434,5 +435,13 @@ void loop()
   // Leave the window open view when it no longer applies
   if (displayState == displayWindowOpen && (mode == OFF || !windowOpen)) {
     refreshDisplay();
+  }
+
+  // Save menu changes however the menu was left
+  if (displayState == displayPreferences) {
+    inPreferences = true;
+  } else if (inPreferences) {
+    inPreferences = false;
+    leavePreferences();
   }
 }
