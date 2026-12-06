@@ -164,6 +164,24 @@ typedef enum {
   SEND_CLOSE_2
 } Event;
 
+// Backlight PWM. Arduino-ESP32 3.x addresses LEDC by pin, 2.x by channel.
+void setupBacklight() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(TFT_BL, freq, resolution);
+#else
+  ledcSetup(ledChannel, freq, resolution);
+  ledcAttachPin(TFT_BL, ledChannel);
+#endif
+}
+
+void setBacklight(int brightness) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(TFT_BL, brightness);
+#else
+  ledcWrite(ledChannel, brightness);
+#endif
+}
+
 void refreshLED() {
   if (ledWarning) {
     if (a1 >= co2UpperThreshold) {
@@ -276,9 +294,8 @@ void setup()
   setupDisplay();
 
   // Set display brightness
-  ledcSetup(ledChannel, freq, resolution);
-  ledcAttachPin(TFT_BL, ledChannel);
-  ledcWrite(ledChannel, TFT_BRIGHTNESS);
+  setupBacklight();
+  setBacklight(TFT_BRIGHTNESS);
 
   displayStartupScreen();
 
@@ -309,7 +326,7 @@ void loop()
   // Screen timout / Blank screen
   if (tftBrightness > 0 && (millis() - lastActionTime >= screenTimeout)) {
     tftBrightness = 0;
-    ledcWrite(ledChannel, tftBrightness);
+    setBacklight(tftBrightness);
   }
 
   // Reset state of mulitple buttons being pressed

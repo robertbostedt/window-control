@@ -44,7 +44,7 @@ void onPinActivated(int pinNumber) {
       // If screen is off, turn on and do nothing
       if (tftBrightness == 0) {
         tftBrightness = TFT_BRIGHTNESS;
-        ledcWrite(ledChannel, tftBrightness);
+        setBacklight(tftBrightness);
         break;
       }
       switch(displayState) {
