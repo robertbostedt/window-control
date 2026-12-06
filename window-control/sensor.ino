@@ -42,8 +42,37 @@ unsigned int getAvg(unsigned int values[], int sizeOfArray) {
   return sum / iMax;
 }
 
+void resetMinuteAverages() {
+  temperatureSum = 0;
+  temperatureCount = 0;
+  humiditySum = 0;
+  humidityCount = 0;
+}
+
 void readSensors() {
+  readCO2();
+  readDHT();
+}
+
+void readCO2() {
   CO2 = myMHZ19.getCO2();
+
+  // A failed reading is left out of the averages. After a few in a row the
+  // CO2 level counts as unknown, see co2Known().
+  if (myMHZ19.errorCode != RESULT_OK || CO2 == 0) {
+    co2Failures++;
+    if (co2Failures >= CO2_FAILURES && !co2Error) {
+      co2Error = true;
+      statusException("CO2-sensorn svarar inte");
+    }
+    return;
+  }
+
+  co2Failures = 0;
+  if (co2Error) {
+    co2Error = false;
+    statusLog("CO2-sensorn svarar igen");
+  }
 
   // Store min and max CO2
   if (CO2 > 0 && CO2 < minCO)
@@ -61,17 +90,40 @@ void readSensors() {
   a5 = getAvg(avg5, 30);
   a15 = getAvg(avg15, 90);
 
-  // Read temperature and humidity from DHT sensor
+  counter++;
+}
+
+// Temperature and humidity keep their last value through single failed
+// readings, and become unknown (NAN) when the sensor has been silent for
+// DHT_TIMEOUT. They start unknown.
+void readDHT() {
   float newT = dht.readTemperature();
   float newH = dht.readHumidity();
   
   if (!isnan(newT)) {
     temperature = (newT + temperatureOffset) / 100 * 100;
+    temperatureSum += temperature;
+    temperatureCount++;
   }
   
   if (!isnan(newH)) {
     humidity = newH + humidityOffset;
+    humiditySum += newH + humidityOffset;
+    humidityCount++;
   }
 
-  counter++;
+  if (!isnan(newT) || !isnan(newH)) {
+    dhtValidTime = millis();
+    if (dhtError) {
+      dhtError = false;
+      statusLog("Temperatursensorn svarar igen");
+    }
+  } else if (millis() - dhtValidTime >= DHT_TIMEOUT) {
+    temperature = NAN;
+    humidity = NAN;
+    if (!dhtError) {
+      dhtError = true;
+      statusException("Temperatursensorn svarar inte");
+    }
+  }
 }

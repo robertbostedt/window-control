@@ -13,8 +13,8 @@
  * https://github.com/adafruit/DHT-sensor-library
  * WiFiManager by tzapu
  * https://github.com/tzapu/WiFiManager
- * PubSubClient by Nick O'Leary
- * https://github.com/knolleary/pubsubclient
+ * MQTT by Joel Gaehwiler
+ * https://github.com/256dpi/arduino-mqtt
  */
 
 #include <Arduino.h>
@@ -24,11 +24,17 @@
 #include <Arduino_GFX_Library.h>
 #include <DHT.h>
 #include <FTDebouncer.h>
-#include <WiFiClientSecure.h>
+#include <WiFi.h>
 #include <WiFiManager.h>
-#include <PubSubClient.h>
+#include <MQTT.h>
 
 #include "fonts.h"
+#include "mqtt_config.h"
+
+// Optional default WiFi network and MQTT login, see secrets.example.h
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
 
 // CO2 sensor
 #define RX_PIN 16                                          // Rx pin which the MHZ19 Tx pin is attached to
@@ -75,8 +81,8 @@ FTDebouncer pinDebouncer;
 
 // Network
 WiFiManager wm;
-WiFiClientSecure client;
-PubSubClient mqtt(client);
+WiFiClient net;
+MQTTClient mqtt(512);  // buffer for topic and payload, status texts are the longest
 
 // Configuration
 Preferences preferences;
@@ -91,17 +97,13 @@ int openTimeLowerThreshold = 5;
 int openTime2Threshold = 10;
 int tempLowerThreshold = 16;
 
-#define MQTT_SERVER "io.adafruit.com"
-#define MQTT_PORT "8883"
-#define MQTT_USER ""
-#define MQTT_PASSWORD ""
-#define MQTT_TOPIC ""
-
+// MQTT settings in use, defaults from mqtt_config.h. An empty user means
+// connecting without user name.
 String mqttServer = MQTT_SERVER;
 String mqttPort = MQTT_PORT;
-String mqttUser = MQTT_USER;
-String mqttPassword = MQTT_PASSWORD;
-String mqttTopic = MQTT_TOPIC;
+String mqttUser = "";
+String mqttPassword = "";
+String mqttPrefix = MQTT_PREFIX;
 
 // Stats
 enum {
@@ -128,7 +130,27 @@ unsigned long openTime2 = millis();
 unsigned long closeTime = millis();
 unsigned long closeTime2 = millis();
 unsigned long lastActionTime = millis();
+unsigned long toastStartTime = 0;
+bool inPreferences = false;
 unsigned long mqttTime = -30000;
+
+// Network watchdog
+#define WIFI_RECONNECT_INTERVAL 30000        // ms between reconnect attempts while WiFi is down
+#define MQTT_RESTART_TIMEOUT 600000          // ms without MQTT contact before restarting
+#define MQTT_RESTART_TIMEOUT_REPEAT 3600000  // the same, when the last start was such a restart
+#define MQTT_OUTAGE_REPORT 120000            // ms without MQTT before it is reported to status.exception
+#define WATCHDOG_RESTART_MAGIC 0x57444f47    // marks a restart by the watchdog
+bool wifiDown = false;
+unsigned long wifiDownTime = 0;
+unsigned long wifiDownTotal = 0;             // ms WiFi was down since MQTT was last connected
+unsigned long wifiReconnectTime = 0;
+unsigned long mqttOkTime = 0;                // last time MQTT was connected
+bool mqttEverConnected = false;
+unsigned long mqttRestartTimeout = MQTT_RESTART_TIMEOUT;
+// Kept through ESP.restart(), so the next start can tell why it happened
+RTC_NOINIT_ATTR uint32_t watchdogRestartMagic;
+RTC_NOINIT_ATTR uint32_t watchdogRestartMinutes;
+String startReason;
 
 // State
 unsigned int CO2;
@@ -137,8 +159,22 @@ bool windowOpen2 = false;
 unsigned int a1;
 unsigned int a5;
 unsigned int a15;
-float temperature;
-unsigned int humidity;
+float temperature = NAN;  // NAN while unknown
+float humidity = NAN;     // NAN while unknown
+
+// Sensor health
+#define CO2_FAILURES 3         // failed CO2 readings in a row before CO2 counts as unknown
+#define DHT_TIMEOUT 300000     // ms without a DHT reading before temperature and humidity count as unknown
+int co2Failures = 0;
+bool co2Error = false;
+unsigned long dhtValidTime = 0;
+bool dhtError = false;
+
+// Valid readings since the last MQTT send, for one minute averages
+float temperatureSum = 0;
+float humiditySum = 0;
+int temperatureCount = 0;
+int humidityCount = 0;
 
 // For working out if both buttons were pressed at the same time to stop windows
 #define STOP_PRESS_RESET 5000
@@ -164,11 +200,34 @@ typedef enum {
   SEND_CLOSE_2
 } Event;
 
+// Backlight PWM. Arduino-ESP32 3.x addresses LEDC by pin, 2.x by channel.
+void setupBacklight() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(TFT_BL, freq, resolution);
+#else
+  ledcSetup(ledChannel, freq, resolution);
+  ledcAttachPin(TFT_BL, ledChannel);
+#endif
+}
+
+void setBacklight(int brightness) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(TFT_BL, brightness);
+#else
+  ledcWrite(ledChannel, brightness);
+#endif
+}
+
+// CO2 level is known: a valid reading since start and no recent failures
+bool co2Known() {
+  return a1 > 0 && co2Failures < CO2_FAILURES;
+}
+
 void refreshLED() {
   if (ledWarning) {
-    if (a1 >= co2UpperThreshold) {
+    if (co2Known() && a1 >= co2UpperThreshold) {
       digitalWrite(LED, HIGH);
-    } else if (a1 < co2UpperThreshold) {
+    } else {
       digitalWrite(LED, LOW);
     }
   }
@@ -182,6 +241,13 @@ void closeWindow() {
   delay(100);
   digitalWrite(CLOSE_OUT, LOW);
 
+  // Count the window as closed now. The close input cannot be relied on to
+  // see the pulse: the buttons are only read in loop(), and the whole pulse
+  // happens inside the delay above. Without this the pulse would repeat
+  // every 10 s.
+  windowOpen = false;
+  closeTime = millis();
+
   mqttSendEvent(SEND_CLOSE);
 }
 
@@ -192,6 +258,10 @@ void closeWindow2() {
   digitalWrite(CLOSE_OUT_2, HIGH);
   delay(100);
   digitalWrite(CLOSE_OUT_2, LOW);
+
+  // Count the window as closed now, see closeWindow()
+  windowOpen2 = false;
+  closeTime2 = millis();
 
   mqttSendEvent(SEND_CLOSE_2);
 }
@@ -204,10 +274,10 @@ void actionOnSensor() {
 
     if (diff >= openTimeUpperThreshold)
       closeWindow();
-    else if (temperature <= tempLowerThreshold)
+    else if (!isnan(temperature) && temperature <= tempLowerThreshold)
       closeWindow();
     else if (diff >= openTimeLowerThreshold) {
-      if ((mode == CO2TIME) && (a1 <= co2LowerThreshold)) {
+      if ((mode == CO2TIME) && co2Known() && (a1 <= co2LowerThreshold)) {
         closeWindow();
       }
     }
@@ -254,13 +324,17 @@ void setup()
   openTime2Threshold = preferences.getInt("open2", 10);
   tempLowerThreshold = preferences.getInt("tempMin", 16.0);
   preferences.end();
-  preferences.begin("mqtt", true);
+  // MQTT settings. The old "mqtt" namespace holds the Adafruit IO settings
+  // and is no longer read.
+  applyDefaultMqttLogin();
+  preferences.begin("broker", true);
   mqttServer = preferences.getString("server", mqttServer);
   mqttPort = preferences.getString("port", mqttPort);
   mqttUser = preferences.getString("user", mqttUser);
   mqttPassword = preferences.getString("password", mqttPassword);
-  mqttTopic = preferences.getString("topic", mqttTopic);
+  mqttPrefix = preferences.getString("prefix", mqttPrefix);
   preferences.end();
+  cleanMqttPrefix();
 
   // CO2 sensor
   setupMHZ19();
@@ -276,9 +350,8 @@ void setup()
   setupDisplay();
 
   // Set display brightness
-  ledcSetup(ledChannel, freq, resolution);
-  ledcAttachPin(TFT_BL, ledChannel);
-  ledcWrite(ledChannel, TFT_BRIGHTNESS);
+  setupBacklight();
+  setBacklight(TFT_BRIGHTNESS);
 
   displayStartupScreen();
 
@@ -291,9 +364,19 @@ void setup()
   digitalWrite(CLOSE_OUT, LOW);
   digitalWrite(CLOSE_OUT_2, LOW);
 
-  // Setup WiFiManager
-  setupWiFi();
+  // Why the device started, for status.log. Restart less often if the last
+  // start was a watchdog restart.
+  if (esp_reset_reason() == ESP_RST_SW && watchdogRestartMagic == WATCHDOG_RESTART_MAGIC) {
+    startReason = "omstart av nätverksvakten efter " + String(watchdogRestartMinutes) + " min utan MQTT";
+    mqttRestartTimeout = MQTT_RESTART_TIMEOUT_REPEAT;
+  } else {
+    startReason = resetReasonText();
+  }
+  watchdogRestartMagic = 0;
+
+  // Setup WiFiManager and MQTT
   setupCustomParameters();
+  setupWiFi();
 
   // Read sensor data, log to serial and update display
   readAndRefresh();
@@ -305,11 +388,12 @@ void loop()
   pinDebouncer.update();
   wm.process();
   mqtt.loop();
+  networkWatchdog();
 
   // Screen timout / Blank screen
   if (tftBrightness > 0 && (millis() - lastActionTime >= screenTimeout)) {
     tftBrightness = 0;
-    ledcWrite(ledChannel, tftBrightness);
+    setBacklight(tftBrightness);
   }
 
   // Reset state of mulitple buttons being pressed
@@ -334,21 +418,31 @@ void loop()
     statsTimer = millis();
   }
 
-  // Send to MQTT server
+  // Send one minute averages to MQTT
   if (millis() - mqttTime >= 60000) {
     if (WiFi.status() == WL_CONNECTED)
       mqttSend();
-    
+
+    logDiagnostics();
+    resetMinuteAverages();
     mqttTime = millis();
   }
 
-  // Reset display to default
-  if ((displayState == displayWindowClosing || displayState == displayWindowOpening) && (millis() - lastActionTime) > toastTime) {
+  // Return to the default view when a toast has been shown long enough
+  if ((displayState == displayWindowClosing || displayState == displayWindowOpening) && (millis() - toastStartTime) > toastTime) {
+    showDefaultDisplay();
+  }
+
+  // Leave the window open view when it no longer applies
+  if (displayState == displayWindowOpen && (mode == OFF || !windowOpen)) {
     refreshDisplay();
   }
 
-  // Return to main view automatically after windows opened if mode is off
-  if (mode == OFF && displayState == displayWindowOpen && (millis() - openTime) > toastTime) {
-    refreshDisplay();
+  // Save menu changes however the menu was left
+  if (displayState == displayPreferences) {
+    inPreferences = true;
+  } else if (inPreferences) {
+    inPreferences = false;
+    leavePreferences();
   }
 }

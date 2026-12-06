@@ -1,3 +1,12 @@
 *.DS_Store
 .env
 ~$*
+
+# Build output
+build/
+
+# Flash backups contain WiFi and MQTT passwords
+*.bin
+
+# Local default WiFi network and MQTT login with passwords, see secrets.example.h
+window-control/secrets.h

@@ -44,10 +44,11 @@ void onPinActivated(int pinNumber) {
       // If screen is off, turn on and do nothing
       if (tftBrightness == 0) {
         tftBrightness = TFT_BRIGHTNESS;
-        ledcWrite(ledChannel, tftBrightness);
+        setBacklight(tftBrightness);
         break;
       }
       switch(displayState) {
+        case displayWindowOpen:
         case displayStats:
           preferencesDisplay();
           break;
@@ -109,7 +110,7 @@ void onPinDeactivated(int pinNumber) {
       if (stop) {
         windowOpen = false;
         closeTime = millis();
-        refreshDisplay();
+        showDefaultDisplay();
         mqttSendEvent(RECEIVE_STOP);
       }
 
@@ -120,7 +121,7 @@ void onPinDeactivated(int pinNumber) {
       if (stop2) {
         windowOpen2 = false;
         closeTime2 = millis();
-        refreshDisplay();
+        showDefaultDisplay();
         mqttSendEvent(RECEIVE_STOP_2);
       }
 
