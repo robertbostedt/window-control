@@ -327,6 +327,13 @@ void readAndRefresh() {
 // Setup
 void setup()
 {
+  // Output MOSFET, before anything else: the pins float until they are
+  // driven low, and the rest of setup() takes seconds
+  pinMode(CLOSE_OUT, OUTPUT);
+  pinMode(CLOSE_OUT_2, OUTPUT);
+  digitalWrite(CLOSE_OUT, LOW);
+  digitalWrite(CLOSE_OUT_2, LOW);
+
   Serial.begin(115200);
 
   // Configuration
@@ -368,12 +375,6 @@ void setup()
 
   // Input buttons
   setupButtons();
-
-  // Output MOSFET
-  pinMode(CLOSE_OUT, OUTPUT);
-  pinMode(CLOSE_OUT_2, OUTPUT);
-  digitalWrite(CLOSE_OUT, LOW);
-  digitalWrite(CLOSE_OUT_2, LOW);
 
   // Why the device started, for status.log. Restart less often if the last
   // start was a watchdog restart.
