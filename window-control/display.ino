@@ -1,4 +1,4 @@
-char timeDisplay[12]; // "HH:MM:SS", or shorter text padded with spaces, plus terminator
+char timeDisplay[16]; // "HH:MM:SS", or a shorter text padded with spaces. Room for any number of hours.
 char textDisplay[40];
 
 void setupDisplay() {
@@ -343,7 +343,7 @@ void preferencesDisplay() {
     i = pIndex-1;
   }
 
-  for (i; i < sizeof(menuItems)/sizeof(MenuItem); i++) {
+  for (; i < sizeof(menuItems)/sizeof(MenuItem); i++) {
     y += 20;
     printHeader(menuItems[i].name, x, y);
     y += 30;
@@ -551,11 +551,11 @@ void displayTimeWithHeader(int x, int y, int hall) {
 
 void displayTime(unsigned long seconds, unsigned int x, unsigned int y, unsigned int width, unsigned int height) {
   if (seconds >= 3600) {
-    sprintf(timeDisplay, "%02d:%02d:%02d\0", seconds / 3600, (seconds % 3600) / 60, seconds % 60);
+    snprintf(timeDisplay, sizeof(timeDisplay), "%02lu:%02lu:%02lu", seconds / 3600, (seconds % 3600) / 60, seconds % 60);
   } else if (seconds >= 600) {
-    sprintf(timeDisplay, "%02d:%02d   \0", seconds / 60, seconds % 60);
+    snprintf(timeDisplay, sizeof(timeDisplay), "%02lu:%02lu   ", seconds / 60, seconds % 60);
   } else {
-    sprintf(timeDisplay, "%d:%02d    \0", seconds / 60, seconds % 60);
+    snprintf(timeDisplay, sizeof(timeDisplay), "%lu:%02lu    ", seconds / 60, seconds % 60);
   }
   if (width > 2)
     printTextLarge(timeDisplay, x, y);

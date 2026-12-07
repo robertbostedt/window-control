@@ -55,6 +55,9 @@ void onPinActivated(int pinNumber) {
         case displayPreferences:
           preferencesHandleButtons(pinNumber);
           break;
+        default:
+          // No menu while a toast is shown
+          break;
       }
       break;
   }

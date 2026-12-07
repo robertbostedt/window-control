@@ -318,6 +318,9 @@ void readAndRefresh() {
     case displayWindowOpen:
       windowOpenDisplay();
       break;
+    default:
+      // Toasts and the menu have nothing to refresh
+      break;
   }
 }
 
