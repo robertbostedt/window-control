@@ -61,6 +61,25 @@ void printSmallValueText(const char *text, unsigned int x, unsigned int y) {
   gfx->println(text);
 }
 
+// Header above the CO2 value, with a note in orange when the value is in
+// doubt: the reading never changes, is at the top of the measuring range, or
+// is so low that the sensor needs calibration
+void printCo2Header(unsigned int x, unsigned int y) {
+  const char *text = "CO2";
+  if (co2Stuck)
+    text = "CO2 stuck";
+  else if (co2AtTop)
+    text = "CO2 max";
+  else if (co2Low)
+    text = "CO2 cal?";
+
+  gfx->setFont(&URW_Gothic_L_Book_16);
+  gfx->setTextColor(strlen(text) > 3 ? WARNING_COLOR : PURPLE);
+  gfx->setTextSize(1);
+  gfx->setCursor(x, y);
+  gfx->println(text);
+}
+
 // Temperature for the display, "--" while unknown. 0x7E is drawn as the
 // degree sign in the custom font.
 const char *temperatureText() {
@@ -102,7 +121,7 @@ void refreshDisplay() {
   // printValue(a5, x + 80, y);
   // printValue(a15, x + 160, y);
 
-  printHeader("CO2", x, y);
+  printCo2Header(x, y);
   printHeader("Temp", x + 120, y);
 
   y += 30;
@@ -208,7 +227,7 @@ void windowOpenDisplay() {
 
   y += 30;
 
-  printHeader("CO2", x, y);
+  printCo2Header(x, y);
 
   y += 30;
 
@@ -324,8 +343,40 @@ void enumToText(int value) {
     snprintf(buf, 12, "%s", "Unknown");
 }
 
+// Asked before the CO2 sensor is calibrated. Only Up calibrates, so that
+// pressing the middle button twice does not.
+void calibrationConfirmDisplay() {
+  gfx->fillScreen(BLACK);
+
+  gfx->setFont(&URW_Gothic_L_Book_30);
+  gfx->setTextColor(CYAN);
+  gfx->setCursor(0, 30);
+  gfx->println("Calibrate?");
+
+  printTextSmall("Sets the current", 0, 70);
+  printTextSmall("level to 400 ppm.", 0, 90);
+  printTextSmall("Only after 20 min", 0, 120);
+  printTextSmall("in fresh air.", 0, 140);
+
+  if (co2Known())
+    snprintf(textDisplay, sizeof(textDisplay), "Now: %u ppm", a1);
+  else
+    snprintf(textDisplay, sizeof(textDisplay), "Now: -- ppm");
+  printTextSmall(textDisplay, 0, 180);
+
+  // Beside the buttons
+  printTextSmall("Yes", 195, 60);
+  printTextSmall("No", 200, 140);
+  printTextSmall("No", 200, 220);
+}
+
 void preferencesDisplay() {
   displayState = displayPreferences;
+
+  if (pSelected && menuItems[pIndex].type == CO2CAL) {
+    calibrationConfirmDisplay();
+    return;
+  }
 
   int x = 0;
   int y = 30;
@@ -384,6 +435,7 @@ void increaseValue() {
     } else {
       *menuItems[i].value = value + 1;
     }
+    limitNumberSetting(menuItems[i].value);
   }
 
   if (value != *menuItems[i].value)
@@ -417,6 +469,19 @@ void decreaseValue() {
 }
 
 void preferencesSelectedButtons(int button) {
+  // The calibration question: Up is yes, the other buttons are no
+  if (menuItems[pIndex].type == CO2CAL) {
+    pSelected = false;
+    if (button == BTN_UP) {
+      calibrateCO2("menyn");
+      preferencesSave();
+      showDefaultDisplay();
+    } else {
+      preferencesDisplay();
+    }
+    return;
+  }
+
   switch (button) {
     case BTN_UP:
       // Increase
@@ -486,11 +551,6 @@ void preferencesHandleButtons(int button) {
     case BTN_MIDDLE:
       if (pIndex == 0) {
         // Close preferences
-        preferencesSave();
-        showDefaultDisplay();
-      } else if (menuItems[pIndex].type == CO2CAL) {
-        // Calibrate CO2 lowest point to current value        
-        myMHZ19.calibrate();
         preferencesSave();
         showDefaultDisplay();
       } else if (menuItems[pIndex].type == PORTAL) {

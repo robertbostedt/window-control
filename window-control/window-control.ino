@@ -178,8 +178,26 @@ float humidity = NAN;     // NAN while unknown
 // Sensor health
 #define CO2_FAILURES 3         // failed CO2 readings in a row before CO2 counts as unknown
 #define DHT_TIMEOUT 300000     // ms without a DHT reading before temperature and humidity count as unknown
+#define CO2_LOW_LIMIT 380            // ppm. Outdoor air holds about 420, so less than this is not a real level
+#define CO2_LOW_TIME 1800000         // ms below CO2_LOW_LIMIT before the sensor is reported as needing calibration
+#define CO2_LOW_REPORT_INTERVAL 86400000  // ms between such reports while it lasts
+#define CO2_STUCK_TIME 3600000       // ms with the very same reading before CO2 counts as unknown
+#define CO2_TOP_TIME 600000          // ms at the top of the measuring range before it is reported
+#define CO2_DEFAULT_RANGE 5000       // ppm, used when the sensor does not tell its range
+#define CO2_ABC_CHECK_DELAY 60000    // ms after start before the sensor's automatic calibration is checked
+#define WARNING_COLOR 0xFD20         // orange
 int co2Failures = 0;
 bool co2Error = false;
+unsigned int co2Range = CO2_DEFAULT_RANGE;  // top of the sensor's measuring range, ppm
+unsigned int co2LastReading = 0;
+unsigned long co2ChangeTime = 0;     // when the reading last changed
+bool co2Stuck = false;               // the same reading for CO2_STUCK_TIME
+bool co2AtTop = false;               // the latest reading is at the top of the range
+unsigned long co2BelowTopTime = 0;   // last time the reading was below the top of the range
+bool co2TopReported = false;
+unsigned long co2NotLowTime = 0;     // last time the 1 minute average was at least CO2_LOW_LIMIT
+bool co2Low = false;                 // below CO2_LOW_LIMIT for CO2_LOW_TIME: the sensor has drifted
+unsigned long co2LowReportTime = 0;
 unsigned long dhtValidTime = 0;
 bool dhtError = false;
 
@@ -231,9 +249,16 @@ void setBacklight(int brightness) {
 #endif
 }
 
-// CO2 level is known: a valid reading since start and no recent failures
+// CO2 level is known: a valid reading since start, no recent failures and a
+// reading that still changes
 bool co2Known() {
-  return a1 > 0 && co2Failures < CO2_FAILURES;
+  return a1 > 0 && co2Failures < CO2_FAILURES && !co2Stuck;
+}
+
+// CO2 level can be trusted to be at or below a limit. At the top of the
+// measuring range the real level can be anything above it.
+bool co2AtOrBelow(int limit) {
+  return co2Known() && !co2AtTop && a1 <= (unsigned int) limit;
 }
 
 // Lit while CO2 is at the warning level, unless the LED is turned off
@@ -289,7 +314,7 @@ void actionOnSensor() {
     else if (!isnan(temperature) && temperature <= tempLowerThreshold)
       closeWindow();
     else if (diff >= openTimeLowerThreshold) {
-      if ((mode == CO2TIME) && co2Known() && (a1 <= co2LowerThreshold)) {
+      if ((mode == CO2TIME) && co2AtOrBelow(co2LowerThreshold)) {
         closeWindow();
       }
     }

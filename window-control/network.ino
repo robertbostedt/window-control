@@ -95,6 +95,14 @@ TextSetting textSettings[] = {
   {SECTION_FEEDS, "feedexception", "feeds", "exception", "Errors", FEED_STATUS_EXCEPTION, false, &feedStatusException, 60, NULL}
 };
 
+// Calibration of the CO2 sensor, at the end of the Device section. Not a
+// setting: the list always starts at No, and choosing the other line
+// calibrates once when the page is saved.
+const char *calibrationHtml =
+  "<label for='co2cal'>CO2 calibration: sets the current level to 400 ppm. Only after 20 min in fresh air.</label><br/>"
+  "<select id='co2cal' name='co2cal' autocomplete='off'><option value='0' selected>No</option>"
+  "<option value='1'>Calibrate now</option></select>\n";
+
 // The saved password is never put in the portal page, which anyone near the
 // device can open: the access point has no password. The field starts empty.
 WiFiManagerParameter paramMqttPassword("mqttpassword", "MQTT password (empty: keep the saved one)", "", 40, "autocomplete='off'");
@@ -143,6 +151,14 @@ void loadTextSettings() {
     *s.value = readSavedText(s.space, s.key, s.fallback);
   mqttPassword = readSavedText("broker", "password", "");
   cleanMqttPrefix();
+}
+
+// Keep a number changed in the menu within the limits it has in the portal
+void limitNumberSetting(int *value) {
+  for (auto &s : numberSettings) {
+    if (s.value == value)
+      *value = constrain(*value, s.min, s.max);
+  }
 }
 
 // What a change of means connecting to the broker again
@@ -218,6 +234,10 @@ void savePortalSettings() {
   }
   cleanMqttPrefix();
 
+  // A port that is not a number from 1 to 65535 becomes the default
+  long port = mqttPort.toInt();
+  mqttPort = (port >= 1 && port <= 65535) ? String(port) : String(MQTT_PORT);
+
   // An empty password field keeps the saved password, since the field is
   // never filled in with it. Without a user there is no login, and the
   // password is dropped.
@@ -242,6 +262,9 @@ void savePortalSettings() {
   }
 
   updatePortalFields();
+
+  if (wm.server->hasArg("co2cal") && wm.server->arg("co2cal").toInt() == 1)
+    calibrateCO2("portalen");
 }
 
 // Let changed settings show at once
@@ -370,6 +393,9 @@ void setupCustomParameters() {
       if (s.value == &mqttUser)
         wm.addParameter(&paramMqttPassword);
     }
+
+    if (section == SECTION_DEVICE)
+      wm.addParameter(new WiFiManagerParameter(calibrationHtml));
   }
 
   // Show the current values in the portal, not the defaults (issue #5)
@@ -524,6 +550,9 @@ bool mqttPublish(const String &feed, const char *payload) {
 void mqttSend() {
   if (!mqttConnect())
     return;
+
+  // Status texts that could not be sent earlier
+  sendStatusQueue();
 
   char value[16];
 
