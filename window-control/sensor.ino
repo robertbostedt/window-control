@@ -72,6 +72,10 @@ void readCO2() {
   if (co2Error) {
     co2Error = false;
     statusLog("CO2-sensorn svarar igen");
+    // Start the averages over: the readings from before the outage say
+    // nothing about the air now, and a low old average could close the
+    // window while CO2 is still high
+    counter = 0;
   }
 
   // Store min and max CO2
