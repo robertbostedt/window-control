@@ -222,6 +222,20 @@ void savePortalSettings() {
     // Characters that would break the page when the value is shown in it
     for (const char *c = "'\"<>"; *c; c++)
       value.replace(String(*c), "");
+    // No wildcards in a topic: the broker closes the connection when
+    // something is published to one, and then nothing else gets through
+    if (s.section == SECTION_FEEDS || s.value == &mqttPrefix) {
+      value.replace("+", "");
+      value.replace("#", "");
+    }
+    // A port that is not a port number is not taken: the device would never
+    // reach the broker with it
+    if (s.value == &mqttPort && value.length() > 0) {
+      long port = value.toInt();
+      if (port < 1 || port > 65535)
+        continue;
+      value = String(port);
+    }
     if (value.length() == 0 && !s.allowEmpty)
       value = s.fallback;
     *s.value = value;

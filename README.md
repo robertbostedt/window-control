@@ -29,7 +29,7 @@ The Setup page of the portal has every setting of the menu, with the same names,
 
 MQTT texts are saved only when they differ from the defaults in `window-control/mqtt_config.h`, so a changed default in a later firmware takes effect unless that text was changed in the portal.
 
-Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. The portal does not show the saved MQTT password: leave that field empty to keep it, and clear the user to remove the login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default. A feed name left empty in the portal goes back to its default, and a feed set to `-` is not sent. The default feeds:
+Set MQTT details to have measurements and events logged. The defaults point to a Mosquitto broker on 10.0.0.75:1883 without TLS; they and the feed names are in `window-control/mqtt_config.h`. An empty user connects without login. The portal does not show the saved MQTT password: leave that field empty to keep it, and clear the user to remove the login. Every value is sent as one number per message (QoS 1, not retained) to `<prefix>/<feed>`, prefix `sobhanasensors/feeds` by default. A feed name left empty in the portal goes back to its default, and a feed set to `-` is not sent. The wildcard characters `+` and `#` are removed from the prefix and the feed names, and a port that is not a number from 1 to 65535 is not taken. The default feeds:
 
 | Feed | Payload |
 |---|---|
