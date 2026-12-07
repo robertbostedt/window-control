@@ -25,6 +25,7 @@
 #include <DHT.h>
 #include <FTDebouncer.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WiFiManager.h>
 #include <MQTT.h>
 

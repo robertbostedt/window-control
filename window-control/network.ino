@@ -347,9 +347,35 @@ void applyDefaultWiFi() {
 #endif
 }
 
+// Connect to the access point with the strongest signal. Arduino-ESP32 by
+// default takes the first one it finds with the right network name, which in
+// a network with several access points can be one far away. The choice is
+// saved together with the network, so a network saved by an older version is
+// corrected here. Must run before anything starts to connect.
+void preferStrongestAccessPoint() {
+  // For networks saved from now on
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+
+  // For the network that is saved already
+  wifi_config_t conf;
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK)
+    return;
+  if (conf.sta.scan_method == WIFI_ALL_CHANNEL_SCAN && conf.sta.sort_method == WIFI_CONNECT_AP_BY_SIGNAL)
+    return;
+
+  conf.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+  conf.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+  if (esp_wifi_set_config(WIFI_IF_STA, &conf) == ESP_OK)
+    Serial.println("Saved WiFi network changed to connect to the strongest access point");
+  else
+    Serial.println("Could not change the saved WiFi network to the strongest access point");
+}
+
 void setupWiFi() {
   // WiFi & Config
   WiFi.mode(WIFI_STA);
+  preferStrongestAccessPoint();
   applyDefaultWiFi();
   //wm.resetSettings();
   wm.setConfigPortalBlocking(false);
@@ -495,9 +521,12 @@ const char *resetReasonText() {
   }
 }
 
+// The access point's address and channel tell which one the device chose,
+// when the network has several
 String startupText() {
   return "startad, " + startReason + ". WiFi " + WiFi.SSID() + " " + String(WiFi.RSSI()) +
-         " dBm, IP " + WiFi.localIP().toString() + ". Byggd " __DATE__ " " __TIME__ ".";
+         " dBm, AP " + WiFi.BSSIDstr() + " kanal " + String(WiFi.channel()) +
+         ", IP " + WiFi.localIP().toString() + ". Byggd " __DATE__ " " __TIME__ ".";
 }
 
 bool mqttConnect() {
