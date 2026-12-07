@@ -107,6 +107,12 @@ String statusQueue[STATUS_QUEUE_SIZE];
 bool statusQueueException[STATUS_QUEUE_SIZE];
 int statusQueueLength = 0;
 
+// How many times the first text in the queue is tried. A text the broker
+// never accepts would otherwise stay first for good, and every failed try
+// closes the connection, so nothing else would be sent either.
+#define STATUS_SEND_ATTEMPTS 3
+int statusSendFailures = 0;
+
 // Topic prefix without a trailing slash
 void cleanMqttPrefix() {
   while (mqttPrefix.endsWith("/"))
@@ -259,10 +265,13 @@ void savePortalSettings() {
   saveText("broker", "password", mqttPassword, "");
   Serial.println("Portal settings saved");
 
-  // Use new broker settings at the next connect
+  // Use new broker settings at the next connect. The watchdog counts from
+  // now: MQTT may have been off or out of reach for long before the change,
+  // and the device would otherwise restart as soon as the portal closes.
   if (brokerSignature() != brokerBefore) {
     mqtt.disconnect();
     mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
+    mqttOkTime = millis();
   }
 
   updatePortalFields();
@@ -366,6 +375,10 @@ void setupWiFi() {
   Serial.printf("MQTT %s:%s, user \"%s\", prefix %s, client id %s\n",
                 mqttServer.c_str(), mqttPort.c_str(), mqttUser.c_str(), mqttPrefix.c_str(), mqttClientId.c_str());
 
+  // A connect attempt to a broker host that does not answer blocks loop(),
+  // and the wall buttons are not read meanwhile. One second is plenty on the
+  // local network; the default is three.
+  net.setTimeout(1);
   mqtt.begin(mqttServer.c_str(), mqttPort.toInt(), net);
 }
 
@@ -651,6 +664,7 @@ void queueStatus(bool exception, String text) {
       statusQueueException[i - 1] = statusQueueException[i];
     }
     statusQueueLength--;
+    statusSendFailures = 0;
   }
 
   statusQueue[statusQueueLength] = text;
@@ -663,8 +677,13 @@ void queueStatus(bool exception, String text) {
 void sendStatusQueue() {
   while (statusQueueLength > 0 && mqtt.connected()) {
     String payload = mqttClientId + ": " + statusQueue[0];
-    if (!mqttPublish(statusQueueException[0] ? feedStatusException : feedStatusLog, payload.c_str()))
-      return;
+    if (!mqttPublish(statusQueueException[0] ? feedStatusException : feedStatusLog, payload.c_str())) {
+      // Tried again at the next connect, a limited number of times
+      if (++statusSendFailures < STATUS_SEND_ATTEMPTS)
+        return;
+      Serial.println("Status text dropped after repeated failures");
+    }
+    statusSendFailures = 0;
 
     for (int i = 1; i < statusQueueLength; i++) {
       statusQueue[i - 1] = statusQueue[i];
