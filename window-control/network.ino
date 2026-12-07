@@ -179,6 +179,12 @@ void updatePortalFields() {
 // Called when the settings page of the portal is saved. Everything is read
 // from the fields before anything is saved, because saving puts the current
 // values back in the fields.
+//
+// A setting whose field is not in the request is left as it is. WiFiManager
+// calls this for every request to /paramsave, also a plain page request
+// without the form, for example when a browser fills in the address from its
+// history, and has by then emptied all the fields. Without the check such a
+// request would switch MQTT off and put every text back to its default.
 void savePortalSettings() {
   String brokerBefore = brokerSignature();
 
@@ -193,6 +199,8 @@ void savePortalSettings() {
   }
 
   for (auto &s : numberSettings) {
+    if (!wm.server->hasArg(s.id))
+      continue;
     const char *text = s.param->getValue();
     char *end;
     long value = strtol(text, &end, 10);
@@ -207,6 +215,8 @@ void savePortalSettings() {
   }
 
   for (auto &s : textSettings) {
+    if (!wm.server->hasArg(s.id))
+      continue;
     String value = s.param->getValue();
     value.trim();
     // Characters that would break the page when the value is shown in it
