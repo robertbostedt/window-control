@@ -432,7 +432,8 @@ void startPortal() {
 // reconnect by themselves after several common disconnect reasons.
 // As a last resort restart when MQTT has been down too long, but only while
 // both windows count as closed. A restart forgets that a window is open, so
-// it would never be closed automatically.
+// it would never be closed automatically. Nor while the menu is open: a
+// value being changed there is not saved yet.
 void networkWatchdog() {
   static unsigned long lastRun = 0;
   if (millis() - lastRun < 1000)
@@ -463,7 +464,8 @@ void networkWatchdog() {
     wifiReconnectTime = millis();
   }
 
-  if (mqttServer.length() > 0 && !windowOpen && !windowOpen2 && millis() - mqttOkTime >= mqttRestartTimeout) {
+  if (mqttServer.length() > 0 && !windowOpen && !windowOpen2 && displayState != displayPreferences &&
+      millis() - mqttOkTime >= mqttRestartTimeout) {
     Serial.println("No MQTT contact, restarting");
     watchdogRestartMinutes = (millis() - mqttOkTime) / 60000;
     watchdogRestartMagic = WATCHDOG_RESTART_MAGIC;

@@ -402,6 +402,12 @@ void loop()
   if (tftBrightness > 0 && (millis() - lastActionTime >= (unsigned long) screenTimeout * 1000)) {
     tftBrightness = 0;
     setBacklight(tftBrightness);
+
+    // An open menu is left together with the screen. A value that was being
+    // changed is then saved, see leavePreferences(), instead of being in use
+    // but lost at the next restart.
+    if (displayState == displayPreferences)
+      showDefaultDisplay();
   }
 
   // Reset state of mulitple buttons being pressed

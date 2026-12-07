@@ -459,11 +459,15 @@ void preferencesSave() {
   }
 }
 
-// Leave edit mode and save when the menu is left some other way than Back,
-// for example by a window button
+// Runs whenever the menu has been left, by Back or some other way such as a
+// window button or the screen going dark: leave edit mode, save, and put the
+// cursor back on the first line. With the cursor left on CO2 Calibration,
+// three presses on the middle button (screen on, menu, select) would
+// calibrate the sensor again without anyone meaning to.
 void leavePreferences() {
   pSelected = false;
   preferencesSave();
+  pIndex = 0;
 }
 
 void preferencesHandleButtons(int button) {
