@@ -55,6 +55,9 @@ void onPinActivated(int pinNumber) {
         case displayPreferences:
           preferencesHandleButtons(pinNumber);
           break;
+        default:
+          // No menu while a toast is shown
+          break;
       }
       break;
   }
@@ -103,7 +106,10 @@ void onPinDeactivated(int pinNumber) {
   Serial.print("buttonRelease: ");
   Serial.println(pinNumber);
 
-  // If button released after both buttons pressed, treat windows as closed
+  // If button released after both buttons pressed, treat windows as closed.
+  // Pressing both stops the window where it is. Counting it as closed is on
+  // purpose: it is the way to leave a window standing open, since the device
+  // then does not close it.
   switch (pinNumber) {
     case CLOSE_IN:
     case OPEN_IN:

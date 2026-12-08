@@ -25,6 +25,7 @@
 #include <DHT.h>
 #include <FTDebouncer.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WiFiManager.h>
 #include <MQTT.h>
 
@@ -318,12 +319,22 @@ void readAndRefresh() {
     case displayWindowOpen:
       windowOpenDisplay();
       break;
+    default:
+      // Toasts and the menu have nothing to refresh
+      break;
   }
 }
 
 // Setup
 void setup()
 {
+  // Output MOSFET, before anything else: the pins float until they are
+  // driven low, and the rest of setup() takes seconds
+  pinMode(CLOSE_OUT, OUTPUT);
+  pinMode(CLOSE_OUT_2, OUTPUT);
+  digitalWrite(CLOSE_OUT, LOW);
+  digitalWrite(CLOSE_OUT_2, LOW);
+
   Serial.begin(115200);
 
   // Configuration
@@ -366,12 +377,6 @@ void setup()
   // Input buttons
   setupButtons();
 
-  // Output MOSFET
-  pinMode(CLOSE_OUT, OUTPUT);
-  pinMode(CLOSE_OUT_2, OUTPUT);
-  digitalWrite(CLOSE_OUT, LOW);
-  digitalWrite(CLOSE_OUT_2, LOW);
-
   // Why the device started, for status.log. Restart less often if the last
   // start was a watchdog restart.
   if (esp_reset_reason() == ESP_RST_SW && watchdogRestartMagic == WATCHDOG_RESTART_MAGIC) {
@@ -402,6 +407,12 @@ void loop()
   if (tftBrightness > 0 && (millis() - lastActionTime >= (unsigned long) screenTimeout * 1000)) {
     tftBrightness = 0;
     setBacklight(tftBrightness);
+
+    // An open menu is left together with the screen. A value that was being
+    // changed is then saved, see leavePreferences(), instead of being in use
+    // but lost at the next restart.
+    if (displayState == displayPreferences)
+      showDefaultDisplay();
   }
 
   // Reset state of mulitple buttons being pressed

@@ -107,6 +107,12 @@ String statusQueue[STATUS_QUEUE_SIZE];
 bool statusQueueException[STATUS_QUEUE_SIZE];
 int statusQueueLength = 0;
 
+// How many times the first text in the queue is tried. A text the broker
+// never accepts would otherwise stay first for good, and every failed try
+// closes the connection, so nothing else would be sent either.
+#define STATUS_SEND_ATTEMPTS 3
+int statusSendFailures = 0;
+
 // Topic prefix without a trailing slash
 void cleanMqttPrefix() {
   while (mqttPrefix.endsWith("/"))
@@ -179,6 +185,12 @@ void updatePortalFields() {
 // Called when the settings page of the portal is saved. Everything is read
 // from the fields before anything is saved, because saving puts the current
 // values back in the fields.
+//
+// A setting whose field is not in the request is left as it is. WiFiManager
+// calls this for every request to /paramsave, also a plain page request
+// without the form, for example when a browser fills in the address from its
+// history, and has by then emptied all the fields. Without the check such a
+// request would switch MQTT off and put every text back to its default.
 void savePortalSettings() {
   String brokerBefore = brokerSignature();
 
@@ -193,6 +205,8 @@ void savePortalSettings() {
   }
 
   for (auto &s : numberSettings) {
+    if (!wm.server->hasArg(s.id))
+      continue;
     const char *text = s.param->getValue();
     char *end;
     long value = strtol(text, &end, 10);
@@ -207,11 +221,27 @@ void savePortalSettings() {
   }
 
   for (auto &s : textSettings) {
+    if (!wm.server->hasArg(s.id))
+      continue;
     String value = s.param->getValue();
     value.trim();
     // Characters that would break the page when the value is shown in it
     for (const char *c = "'\"<>"; *c; c++)
       value.replace(String(*c), "");
+    // No wildcards in a topic: the broker closes the connection when
+    // something is published to one, and then nothing else gets through
+    if (s.section == SECTION_FEEDS || s.value == &mqttPrefix) {
+      value.replace("+", "");
+      value.replace("#", "");
+    }
+    // A port that is not a port number is not taken: the device would never
+    // reach the broker with it
+    if (s.value == &mqttPort && value.length() > 0) {
+      long port = value.toInt();
+      if (port < 1 || port > 65535)
+        continue;
+      value = String(port);
+    }
     if (value.length() == 0 && !s.allowEmpty)
       value = s.fallback;
     *s.value = value;
@@ -235,10 +265,13 @@ void savePortalSettings() {
   saveText("broker", "password", mqttPassword, "");
   Serial.println("Portal settings saved");
 
-  // Use new broker settings at the next connect
+  // Use new broker settings at the next connect. The watchdog counts from
+  // now: MQTT may have been off or out of reach for long before the change,
+  // and the device would otherwise restart as soon as the portal closes.
   if (brokerSignature() != brokerBefore) {
     mqtt.disconnect();
     mqtt.setHost(mqttServer.c_str(), mqttPort.toInt());
+    mqttOkTime = millis();
   }
 
   updatePortalFields();
@@ -314,9 +347,35 @@ void applyDefaultWiFi() {
 #endif
 }
 
+// Connect to the access point with the strongest signal. Arduino-ESP32 by
+// default takes the first one it finds with the right network name, which in
+// a network with several access points can be one far away. The choice is
+// saved together with the network, so a network saved by an older version is
+// corrected here. Must run before anything starts to connect.
+void preferStrongestAccessPoint() {
+  // For networks saved from now on
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+
+  // For the network that is saved already
+  wifi_config_t conf;
+  if (esp_wifi_get_config(WIFI_IF_STA, &conf) != ESP_OK)
+    return;
+  if (conf.sta.scan_method == WIFI_ALL_CHANNEL_SCAN && conf.sta.sort_method == WIFI_CONNECT_AP_BY_SIGNAL)
+    return;
+
+  conf.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+  conf.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+  if (esp_wifi_set_config(WIFI_IF_STA, &conf) == ESP_OK)
+    Serial.println("Saved WiFi network changed to connect to the strongest access point");
+  else
+    Serial.println("Could not change the saved WiFi network to the strongest access point");
+}
+
 void setupWiFi() {
   // WiFi & Config
   WiFi.mode(WIFI_STA);
+  preferStrongestAccessPoint();
   applyDefaultWiFi();
   //wm.resetSettings();
   wm.setConfigPortalBlocking(false);
@@ -342,6 +401,10 @@ void setupWiFi() {
   Serial.printf("MQTT %s:%s, user \"%s\", prefix %s, client id %s\n",
                 mqttServer.c_str(), mqttPort.c_str(), mqttUser.c_str(), mqttPrefix.c_str(), mqttClientId.c_str());
 
+  // A connect attempt to a broker host that does not answer blocks loop(),
+  // and the wall buttons are not read meanwhile. One second is plenty on the
+  // local network; the default is three.
+  net.setTimeout(1);
   mqtt.begin(mqttServer.c_str(), mqttPort.toInt(), net);
 }
 
@@ -395,7 +458,8 @@ void startPortal() {
 // reconnect by themselves after several common disconnect reasons.
 // As a last resort restart when MQTT has been down too long, but only while
 // both windows count as closed. A restart forgets that a window is open, so
-// it would never be closed automatically.
+// it would never be closed automatically. Nor while the menu is open: a
+// value being changed there is not saved yet.
 void networkWatchdog() {
   static unsigned long lastRun = 0;
   if (millis() - lastRun < 1000)
@@ -426,7 +490,8 @@ void networkWatchdog() {
     wifiReconnectTime = millis();
   }
 
-  if (mqttServer.length() > 0 && !windowOpen && !windowOpen2 && millis() - mqttOkTime >= mqttRestartTimeout) {
+  if (mqttServer.length() > 0 && !windowOpen && !windowOpen2 && displayState != displayPreferences &&
+      millis() - mqttOkTime >= mqttRestartTimeout) {
     Serial.println("No MQTT contact, restarting");
     watchdogRestartMinutes = (millis() - mqttOkTime) / 60000;
     watchdogRestartMagic = WATCHDOG_RESTART_MAGIC;
@@ -456,9 +521,12 @@ const char *resetReasonText() {
   }
 }
 
+// The access point's address and channel tell which one the device chose,
+// when the network has several
 String startupText() {
   return "startad, " + startReason + ". WiFi " + WiFi.SSID() + " " + String(WiFi.RSSI()) +
-         " dBm, IP " + WiFi.localIP().toString() + ". Byggd " __DATE__ " " __TIME__ ".";
+         " dBm, AP " + WiFi.BSSIDstr() + " kanal " + String(WiFi.channel()) +
+         ", IP " + WiFi.localIP().toString() + ". Byggd " __DATE__ " " __TIME__ ".";
 }
 
 bool mqttConnect() {
@@ -627,6 +695,7 @@ void queueStatus(bool exception, String text) {
       statusQueueException[i - 1] = statusQueueException[i];
     }
     statusQueueLength--;
+    statusSendFailures = 0;
   }
 
   statusQueue[statusQueueLength] = text;
@@ -639,8 +708,13 @@ void queueStatus(bool exception, String text) {
 void sendStatusQueue() {
   while (statusQueueLength > 0 && mqtt.connected()) {
     String payload = mqttClientId + ": " + statusQueue[0];
-    if (!mqttPublish(statusQueueException[0] ? feedStatusException : feedStatusLog, payload.c_str()))
-      return;
+    if (!mqttPublish(statusQueueException[0] ? feedStatusException : feedStatusLog, payload.c_str())) {
+      // Tried again at the next connect, a limited number of times
+      if (++statusSendFailures < STATUS_SEND_ATTEMPTS)
+        return;
+      Serial.println("Status text dropped after repeated failures");
+    }
+    statusSendFailures = 0;
 
     for (int i = 1; i < statusQueueLength; i++) {
       statusQueue[i - 1] = statusQueue[i];
