@@ -195,6 +195,15 @@ int humidityCount = 0;
 bool stop = false;
 bool stop2 = false;
 
+// Set when the device closes a window itself. The close pulse makes the close
+// contact go active just as a press on the wall button does, and that is not
+// reported as a button press.
+#define OWN_CLOSE_ECHO 5000    // ms after the pulse in which the close contact counts as its echo
+bool ownClose = false;
+bool ownClose2 = false;
+unsigned long ownCloseTime = 0;
+unsigned long ownCloseTime2 = 0;
+
 typedef enum {
   OFF,
   CO2TIME,
@@ -210,8 +219,11 @@ typedef enum {
   RECEIVE_STOP_2,
   SEND_OPEN,
   SEND_OPEN_2,
-  SEND_CLOSE,
-  SEND_CLOSE_2
+  // The device closes a window itself. The event says why.
+  SEND_CLOSE,              // hall 1: maximum open time reached
+  SEND_CLOSE_TEMPERATURE,  // hall 1: temperature at or below the minimum
+  SEND_CLOSE_CO2,          // hall 1: CO2 at or below the target after the minimum open time
+  SEND_CLOSE_2             // hall 2: open time reached
 } Event;
 
 // Backlight PWM. Arduino-ESP32 3.x addresses LEDC by pin, 2.x by channel.
@@ -246,10 +258,12 @@ void refreshLED() {
   }
 }
 
-void closeWindow() {
+// Close the window in hall 1. The reason is one of the SEND_CLOSE events for
+// hall 1 and is sent as it is.
+void closeWindow(Event reason) {
   Serial.println("Closing window in main hall");
   windowClosingDisplay(1);
-  
+
   digitalWrite(CLOSE_OUT, HIGH);
   delay(100);
   digitalWrite(CLOSE_OUT, LOW);
@@ -261,7 +275,11 @@ void closeWindow() {
   windowOpen = false;
   closeTime = millis();
 
-  mqttSendEvent(SEND_CLOSE);
+  // The close contact that follows is this pulse, not the wall button
+  ownClose = true;
+  ownCloseTime = millis();
+
+  mqttSendEvent(reason);
 }
 
 void closeWindow2() {
@@ -276,6 +294,10 @@ void closeWindow2() {
   windowOpen2 = false;
   closeTime2 = millis();
 
+  // The close contact that follows is this pulse, not the wall button
+  ownClose2 = true;
+  ownCloseTime2 = millis();
+
   mqttSendEvent(SEND_CLOSE_2);
 }
 
@@ -286,12 +308,12 @@ void actionOnSensor() {
     diff = (millis() - openTime) / 60000;
 
     if (diff >= openTimeUpperThreshold)
-      closeWindow();
+      closeWindow(SEND_CLOSE);
     else if (!isnan(temperature) && temperature <= tempLowerThreshold)
-      closeWindow();
+      closeWindow(SEND_CLOSE_TEMPERATURE);
     else if (diff >= openTimeLowerThreshold) {
       if ((mode == CO2TIME) && co2Known() && (a1 <= co2LowerThreshold)) {
-        closeWindow();
+        closeWindow(SEND_CLOSE_CO2);
       }
     }
   }
