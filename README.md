@@ -38,8 +38,8 @@ Set MQTT details to have measurements and events logged. The defaults point to a
 | `inomhusklimat-co2.dhammasal-co2` | CO2, 1 minute average (ppm) |
 | `inomhusklimat-temp.dhammasal-temp` | Temperature, 1 minute average (°C) |
 | `inomhusklimat-fukt.dhammasal-fukt` | Humidity, 1 minute average (%) |
-| `fonster.dhammasal-sal1`, `fonster.dhammasal-sal2` | Window button: 1 open, 0 closed, 0.5 stopped |
-| `fonster.dhammasal-sal1-autostangt`, `fonster.dhammasal-sal2-autostangt` | 1 when the device closes the window |
+| `fonster.dhammasal-sal1`, `fonster.dhammasal-sal2` | Wall button: 1 opened, 0 closed, 0.5 stopped with both buttons. Not sent when the device closes the window itself |
+| `fonster.dhammasal-sal1-autostangt`, `fonster.dhammasal-sal2-autostangt` | Sent when the device closes the window, with the reason: 1 the open time is up, 2 the temperature is at or below the minimum, 3 CO2 is at or below the target after the minimum open time. Hall 2 only closes on time |
 | `status.log` | Startup text: why the device started, WiFi signal strength, the access point's address and channel, IP address and build time |
 | `status.exception` | Errors, such as a sensor not responding or a lost MQTT connection |
 

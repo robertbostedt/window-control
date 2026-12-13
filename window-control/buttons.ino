@@ -67,19 +67,34 @@ void windowClosePress(int hall) {
   Serial.print("Window close press, Hall ");
   Serial.println(hall);
   
+  // The close contact also goes active when the device has closed the window
+  // itself. That is not a press on the wall button, so it is not sent as one:
+  // the reason for the closing has been sent already, see closeWindow().
   if (hall == 1) {
+    bool own = ownClose && millis() - ownCloseTime < OWN_CLOSE_ECHO;
+    ownClose = false;
+
     stop = false;
     windowOpen = false;
     closeTime = millis();
     windowClosingDisplay(1);
-    mqttSendEvent(RECEIVE_CLOSE);
+    if (own)
+      Serial.println("Close contact follows the device's own closing, not sent as a button press");
+    else
+      mqttSendEvent(RECEIVE_CLOSE);
   } else {
+    bool own = ownClose2 && millis() - ownCloseTime2 < OWN_CLOSE_ECHO;
+    ownClose2 = false;
+
     stop2 = false;
     windowOpen2 = false;
     closeTime2 = millis();
     windowClosingDisplay(2);
-    mqttSendEvent(RECEIVE_CLOSE_2);
-  } 
+    if (own)
+      Serial.println("Close contact follows the device's own closing, not sent as a button press");
+    else
+      mqttSendEvent(RECEIVE_CLOSE_2);
+  }
 }
 
 void windowOpenPress(int hall) {

@@ -653,9 +653,19 @@ void mqttSendEvent(Event event) {
       feed = &feedHall2;
       value = "0.5";
       break;
+    // Closed by the device. The value is the reason: 1 time, 2 temperature,
+    // 3 CO2.
     case SEND_CLOSE:
       feed = &feedHall1Autoclose;
       value = "1";
+      break;
+    case SEND_CLOSE_TEMPERATURE:
+      feed = &feedHall1Autoclose;
+      value = "2";
+      break;
+    case SEND_CLOSE_CO2:
+      feed = &feedHall1Autoclose;
+      value = "3";
       break;
     case SEND_CLOSE_2:
       feed = &feedHall2Autoclose;
